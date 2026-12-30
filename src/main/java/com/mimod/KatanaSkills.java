@@ -145,7 +145,7 @@ public final class KatanaSkills {
 
             if (age == 0) {
                 launch(0, 1.05, 0);
-                Vfx.ribbon(level, ModParticles.RIBBON.get(), x, y + 0.15, z, 0, 0, 0);
+                Vfx.burst(level, ModParticles.SHOCK.get(), x, y + 0.1, z, 3.0);
                 sound(level, owner.position(), SoundEvents.TRIDENT_RIPTIDE_2, 1.0F, 1.0F);
             } else if (age < 10 && age % 2 == 0) {
                 Vfx.ribbon(level, ModParticles.RIBBON.get(), x, y + 0.6, z, age * 0.9, 1.2, 0.5);
@@ -169,8 +169,9 @@ public final class KatanaSkills {
             wave = 0;
 
             Vfx.burst(level, ModParticles.FLARE.get(), origin.x, origin.y + 0.8, origin.z, 3.5);
-            Vfx.ribbon(level, ModParticles.RIBBON.get(), origin.x, origin.y + 0.2, origin.z, 0, 0, 0);
-            Vfx.ribbon(level, ModParticles.VORTEX.get(), origin.x, origin.y + 0.35, origin.z, 3.14, 0, 0);
+            Vfx.burst(level, ModParticles.SHOCK.get(), origin.x, origin.y + 0.15, origin.z, 7.0);
+            Vfx.burst(level, ModParticles.CRACK.get(), origin.x, origin.y + 0.03, origin.z, 4.0);
+            level.sendParticles(ModParticles.EMBER.get(), origin.x, origin.y + 0.3, origin.z, 60, 2.0, 0.2, 2.0, 0.08);
             level.sendParticles(ParticleTypes.FLASH, origin.x, origin.y + 1, origin.z, 1, 0, 0, 0, 0);
             level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, origin.x, origin.y + 0.5, origin.z, 1, 0, 0, 0, 0);
             sound(level, origin, SoundEvents.GENERIC_EXPLODE, 1.2F, 0.8F);
@@ -195,8 +196,11 @@ public final class KatanaSkills {
                 level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground),
                         center.x, center.y + 0.2, center.z, 30, spread, 0.3, spread, 0.3);
             }
-            level.sendParticles(ParticleTypes.LAVA, center.x, center.y + 0.3, center.z, 4, spread, 0.2, spread, 0);
-            level.sendParticles(ParticleTypes.LARGE_SMOKE, center.x, center.y + 0.5, center.z, 6, spread, 0.4, spread, 0.02);
+            Vfx.burst(level, ModParticles.SMOKE.get(), center.x, center.y + 1.6, center.z, 1.4 + wave * 0.2);
+            level.sendParticles(ModParticles.EMBER.get(), center.x, center.y + 0.6, center.z, 14, spread, 0.5, spread, 0.05);
+            if (wave % 2 == 0) {
+                Vfx.burst(level, ModParticles.CRACK.get(), center.x, center.y + 0.04 + wave * 0.002, center.z, 2.2);
+            }
             sound(level, center, SoundEvents.BLAZE_SHOOT, 0.8F, 0.7F);
             strike(enemies(owner, level, new AABB(center, center).inflate(spread + 1.0, 2.5, spread + 1.0)));
             return ++wave < 8;

@@ -27,5 +27,9 @@ public final class ClientSetup {
         event.registerSpriteSet(ModParticles.FLARE.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.FLARE));
         event.registerSpriteSet(ModParticles.FLAME.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.FLAME));
         event.registerSpriteSet(ModParticles.SPARK.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.SPARK));
+        event.registerSpriteSet(ModParticles.EMBER.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.EMBER));
+        event.registerSpriteSet(ModParticles.SMOKE.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.SMOKE));
+        event.registerSpriteSet(ModParticles.SHOCK.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.SHOCK));
+        event.registerSpriteSet(ModParticles.CRACK.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.CRACK));
     }
 }

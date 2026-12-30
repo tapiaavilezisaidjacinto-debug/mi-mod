@@ -17,6 +17,10 @@ public final class ModParticles {
     public static final RegistryObject<SimpleParticleType> FLARE = register("flare");
     public static final RegistryObject<SimpleParticleType> SPARK = register("spark");
     public static final RegistryObject<SimpleParticleType> FLAME = register("flame");
+    public static final RegistryObject<SimpleParticleType> SMOKE = register("smoke");
+    public static final RegistryObject<SimpleParticleType> EMBER = register("ember");
+    public static final RegistryObject<SimpleParticleType> SHOCK = register("shock");
+    public static final RegistryObject<SimpleParticleType> CRACK = register("crack");
 
     private static RegistryObject<SimpleParticleType> register(String name) {
         return PARTICLES.register(name, () -> new SimpleParticleType(true));
