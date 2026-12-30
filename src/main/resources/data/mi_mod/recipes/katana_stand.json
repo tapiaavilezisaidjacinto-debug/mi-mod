@@ -1,0 +1,22 @@
+{
+ "type": "minecraft:crafting_shaped",
+ "pattern": [
+  "I I",
+  "SSS",
+  "P P"
+ ],
+ "key": {
+  "I": {
+   "item": "minecraft:black_dye"
+  },
+  "S": {
+   "tag": "minecraft:wooden_slabs"
+  },
+  "P": {
+   "tag": "minecraft:planks"
+  }
+ },
+ "result": {
+  "item": "mi_mod:katana_stand"
+ }
+}

@@ -6,5 +6,6 @@
  "item.mi_mod.samurai_boots": "Botas samurái",
  "itemGroup.mi_mod.samurai": "Samurái",
  "item.mi_mod.katana.ability": "Clic derecho: Golondrina (8 s)",
- "item.mi_mod.katana.ability2": "Agachado + clic derecho: Ira del Cielo (15 s)"
+ "item.mi_mod.katana.ability2": "Agachado + clic derecho: Ira del Cielo (15 s)",
+ "block.mi_mod.katana_stand": "Mesa exhibidora de katana"
 }

@@ -21,6 +21,11 @@ public final class ClientSetup {
     }
 
     @SubscribeEvent
+    public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
+        event.registerBlockEntityRenderer(com.mimod.KatanaMod.STAND_ENTITY.get(), KatanaStandRenderer::new);
+    }
+
+    @SubscribeEvent
     public static void registerParticles(RegisterParticleProvidersEvent event) {
         event.registerSpriteSet(ModParticles.RIBBON.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.RIBBON));
         event.registerSpriteSet(ModParticles.VORTEX.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.VORTEX));
