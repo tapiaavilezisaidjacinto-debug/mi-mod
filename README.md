@@ -1,7 +1,9 @@
 # Katana Mod (Forge 1.20.1)
 
-Añade una katana en 3D. Está en la pestaña **Combate** del creativo, o con `/give @s mi_mod:katana`.
+Katana y armadura samurái en 3D, en la pestaña propia **Samurái** del creativo.
 
-Receta: 2 diamantes y 1 palo en diagonal (palo abajo a la izquierda).
+Recetas:
+- Katana: 2 diamantes y 1 palo en diagonal.
+- Armadura: lingotes de hierro y tinte rojo (formas normales de armadura, con el tinte en el centro de arriba; botas con tinte en las esquinas de arriba).
 
-El `.jar` se compila solo en la pestaña **Actions**.
+Para instalar o actualizar en Windows: ejecutar `actualizar.bat`.

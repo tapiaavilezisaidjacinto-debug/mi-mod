@@ -1,1 +1,8 @@
-{"item.mi_mod.katana":"Katana"}
+{
+ "item.mi_mod.katana": "Katana",
+ "item.mi_mod.samurai_helmet": "Casco samurái",
+ "item.mi_mod.samurai_chestplate": "Pechera samurái",
+ "item.mi_mod.samurai_leggings": "Grebas samurái",
+ "item.mi_mod.samurai_boots": "Botas samurái",
+ "itemGroup.mi_mod.samurai": "Samurái"
+}

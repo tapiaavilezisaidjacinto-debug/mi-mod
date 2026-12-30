@@ -4,9 +4,9 @@ license="All Rights Reserved"
 
 [[mods]]
 modId="mi_mod"
-version="1.0.0"
+version="1.1.0"
 displayName="Katana Mod"
-description="Una katana en 3D."
+description="Katana y armadura samurai en 3D."
 
 [[dependencies.mi_mod]]
 modId="forge"
