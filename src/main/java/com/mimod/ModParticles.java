@@ -12,10 +12,11 @@ public final class ModParticles {
     public static final DeferredRegister<ParticleType<?>> PARTICLES =
             DeferredRegister.create(ForgeRegistries.PARTICLE_TYPES, KatanaMod.MODID);
 
-    public static final RegistryObject<SimpleParticleType> SLASH = register("slash");
-    public static final RegistryObject<SimpleParticleType> WAVE = register("wave");
-    public static final RegistryObject<SimpleParticleType> RING = register("ring");
+    public static final RegistryObject<SimpleParticleType> RIBBON = register("ribbon");
+    public static final RegistryObject<SimpleParticleType> VORTEX = register("vortex");
+    public static final RegistryObject<SimpleParticleType> FLARE = register("flare");
     public static final RegistryObject<SimpleParticleType> SPARK = register("spark");
+    public static final RegistryObject<SimpleParticleType> FLAME = register("flame");
 
     private static RegistryObject<SimpleParticleType> register(String name) {
         return PARTICLES.register(name, () -> new SimpleParticleType(true));

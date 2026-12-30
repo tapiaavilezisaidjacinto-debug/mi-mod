@@ -22,9 +22,10 @@ public final class ClientSetup {
 
     @SubscribeEvent
     public static void registerParticles(RegisterParticleProvidersEvent event) {
-        event.registerSpriteSet(ModParticles.SLASH.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.SLASH));
-        event.registerSpriteSet(ModParticles.WAVE.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.WAVE));
-        event.registerSpriteSet(ModParticles.RING.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.RING));
+        event.registerSpriteSet(ModParticles.RIBBON.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.RIBBON));
+        event.registerSpriteSet(ModParticles.VORTEX.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.VORTEX));
+        event.registerSpriteSet(ModParticles.FLARE.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.FLARE));
+        event.registerSpriteSet(ModParticles.FLAME.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.FLAME));
         event.registerSpriteSet(ModParticles.SPARK.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.SPARK));
     }
 }
