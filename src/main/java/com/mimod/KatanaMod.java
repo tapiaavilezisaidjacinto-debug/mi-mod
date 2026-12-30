@@ -6,8 +6,6 @@ import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.SwordItem;
-import net.minecraft.world.item.Tiers;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -23,7 +21,7 @@ public class KatanaMod {
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MODID);
 
     public static final RegistryObject<Item> KATANA = ITEMS.register("katana",
-            () -> new SwordItem(Tiers.DIAMOND, 4, -2.0F, new Item.Properties()));
+            () -> new KatanaItem(new Item.Properties()));
 
     public static final RegistryObject<Item> HELMET = armor("samurai_helmet", ArmorItem.Type.HELMET);
     public static final RegistryObject<Item> CHESTPLATE = armor("samurai_chestplate", ArmorItem.Type.CHESTPLATE);
@@ -51,5 +49,6 @@ public class KatanaMod {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
         ITEMS.register(bus);
         TABS.register(bus);
+        ModParticles.PARTICLES.register(bus);
     }
 }

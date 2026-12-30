@@ -2,7 +2,9 @@ package com.mimod.client;
 
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraftforge.api.distmarker.Dist;
+import com.mimod.ModParticles;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -16,5 +18,13 @@ public final class ClientSetup {
         event.registerLayerDefinition(SamuraiArmorClient.layer(EquipmentSlot.CHEST), SamuraiModel::chestplate);
         event.registerLayerDefinition(SamuraiArmorClient.layer(EquipmentSlot.LEGS), SamuraiModel::leggings);
         event.registerLayerDefinition(SamuraiArmorClient.layer(EquipmentSlot.FEET), SamuraiModel::boots);
+    }
+
+    @SubscribeEvent
+    public static void registerParticles(RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(ModParticles.SLASH.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.SLASH));
+        event.registerSpriteSet(ModParticles.WAVE.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.WAVE));
+        event.registerSpriteSet(ModParticles.RING.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.RING));
+        event.registerSpriteSet(ModParticles.SPARK.get(), s -> VfxParticle.provider(s, VfxParticle.Kind.SPARK));
     }
 }
