@@ -70,6 +70,5 @@ public class KatanaMod {
         ITEMS.register(bus);
         BLOCK_ENTITIES.register(bus);
         TABS.register(bus);
-        ModParticles.PARTICLES.register(bus);
     }
 }

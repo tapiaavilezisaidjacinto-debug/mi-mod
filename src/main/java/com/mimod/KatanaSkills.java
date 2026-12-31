@@ -1,8 +1,5 @@
 package com.mimod;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.BlockParticleOption;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
@@ -11,7 +8,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
@@ -98,17 +94,12 @@ public final class KatanaSkills {
             if (age % 3 == 0 && age <= 12) {
                 int step = age / 3;
                 double[][] rings = {{1.0, 0.15, 0.25}, {1.3, -0.45, -0.35}, {1.1, 0.35, -0.55}, {0.6, 0, 0}, {1.4, -0.2, 0.5}};
-                Vfx.ribbon(level, step % 2 == 0 ? ModParticles.RIBBON.get() : ModParticles.VORTEX.get(),
-                        x, y + rings[step][0], z, yaw + step * 2.1, rings[step][1], rings[step][2]);
                 sound(level, owner.position(), SoundEvents.PLAYER_ATTACK_SWEEP, 1.0F, 0.7F + step * 0.2F);
-                level.sendParticles(ModParticles.SPARK.get(), x, y + 1.1, z, 18, 2.0, 0.6, 2.0, 0.15);
 
                 for (LivingEntity target : enemies(owner, level, owner.getBoundingBox().inflate(4.5, 2.0, 4.5))) {
                     target.invulnerableTime = 0;
                     if (target.hurt(level.damageSources().playerAttack(owner), 5.0F)) {
                         target.knockback(0.35, owner.getX() - target.getX(), owner.getZ() - target.getZ());
-                        Vfx.burst(level, ModParticles.FLARE.get(), target.getX(),
-                                target.getY() + target.getBbHeight() * 0.6, target.getZ(), 0.8);
                     }
                 }
             }
@@ -145,12 +136,9 @@ public final class KatanaSkills {
 
             if (age == 0) {
                 launch(0, 1.05, 0);
-                Vfx.burst(level, ModParticles.SHOCK.get(), x, y + 0.1, z, 3.0);
                 sound(level, owner.position(), SoundEvents.TRIDENT_RIPTIDE_2, 1.0F, 1.0F);
             } else if (age < 10 && age % 2 == 0) {
-                Vfx.ribbon(level, ModParticles.RIBBON.get(), x, y + 0.6, z, age * 0.9, 1.2, 0.5);
             } else if (age == 10) {
-                Vfx.burst(level, ModParticles.FLARE.get(), x, y + 2.2, z, 2.6);
                 sound(level, owner.position(), SoundEvents.TRIDENT_THUNDER, 0.6F, 1.6F);
             } else if (age == SLAM) {
                 launch(0, -1.6, 0);
@@ -168,12 +156,6 @@ public final class KatanaSkills {
             if (forward.lengthSqr() < 0.01) forward = Vec3.directionFromRotation(0, owner.getYRot());
             wave = 0;
 
-            Vfx.burst(level, ModParticles.FLARE.get(), origin.x, origin.y + 0.8, origin.z, 3.5);
-            Vfx.burst(level, ModParticles.SHOCK.get(), origin.x, origin.y + 0.15, origin.z, 7.0);
-            Vfx.burst(level, ModParticles.CRACK.get(), origin.x, origin.y + 0.03, origin.z, 4.0);
-            level.sendParticles(ModParticles.EMBER.get(), origin.x, origin.y + 0.3, origin.z, 60, 2.0, 0.2, 2.0, 0.08);
-            level.sendParticles(ParticleTypes.FLASH, origin.x, origin.y + 1, origin.z, 1, 0, 0, 0, 0);
-            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, origin.x, origin.y + 0.5, origin.z, 1, 0, 0, 0, 0);
             sound(level, origin, SoundEvents.GENERIC_EXPLODE, 1.2F, 0.8F);
             sound(level, origin, SoundEvents.LIGHTNING_BOLT_IMPACT, 1.0F, 0.8F);
             strike(enemies(owner, level, new AABB(origin, origin).inflate(3.0, 2.0, 3.0)));
@@ -189,17 +171,6 @@ public final class KatanaSkills {
             for (int i = -1; i <= 1; i++) {
                 Vec3 p = center.add(side.scale(i * spread));
                 double size = (i == 0 ? 1.3 : 1.0) + wave * 0.2;
-                Vfx.burst(level, ModParticles.FLAME.get(), p.x, p.y + size * 0.8, p.z, size);
-            }
-            BlockState ground = level.getBlockState(BlockPos.containing(center.x, center.y - 0.5, center.z));
-            if (!ground.isAir()) {
-                level.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, ground),
-                        center.x, center.y + 0.2, center.z, 30, spread, 0.3, spread, 0.3);
-            }
-            Vfx.burst(level, ModParticles.SMOKE.get(), center.x, center.y + 1.6, center.z, 1.4 + wave * 0.2);
-            level.sendParticles(ModParticles.EMBER.get(), center.x, center.y + 0.6, center.z, 14, spread, 0.5, spread, 0.05);
-            if (wave % 2 == 0) {
-                Vfx.burst(level, ModParticles.CRACK.get(), center.x, center.y + 0.04 + wave * 0.002, center.z, 2.2);
             }
             sound(level, center, SoundEvents.BLAZE_SHOOT, 0.8F, 0.7F);
             strike(enemies(owner, level, new AABB(center, center).inflate(spread + 1.0, 2.5, spread + 1.0)));
