@@ -26,8 +26,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 public class KatanaStandBlock extends BaseEntityBlock {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
-    private static final VoxelShape WIDE_X = box(-8, 0, 1, 24, 13, 15);
-    private static final VoxelShape WIDE_Z = box(1, 0, -8, 15, 13, 24);
+    private static final VoxelShape WIDE_X = box(-6, 0, 1, 22, 18, 14);
+    private static final VoxelShape WIDE_Z = box(2, 0, -6, 15, 18, 22);
 
     public KatanaStandBlock(Properties properties) {
         super(properties);

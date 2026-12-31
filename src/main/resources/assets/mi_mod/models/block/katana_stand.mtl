@@ -1,0 +1,8 @@
+newmtl wood
+map_Kd mi_mod:block/stand_wood
+newmtl dark
+map_Kd mi_mod:block/stand_edge
+newmtl gold
+map_Kd mi_mod:block/stand_black
+newmtl plate
+map_Kd mi_mod:block/stand_plate
