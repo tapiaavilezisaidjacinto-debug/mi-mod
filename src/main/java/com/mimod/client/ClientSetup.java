@@ -21,5 +21,6 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(com.mimod.KatanaMod.STAND_ENTITY.get(), KatanaStandRenderer::new);
+        event.registerEntityRenderer(com.mimod.KatanaMod.SHIP.get(), ShipRenderer::new);
     }
 }

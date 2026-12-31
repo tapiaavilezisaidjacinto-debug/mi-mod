@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "category": "misc", "pattern": ["WSW", "PSP", "PPP"], "key": {"W": {"item": "minecraft:white_wool"}, "S": {"item": "minecraft:stick"}, "P": {"tag": "minecraft:planks"}}, "result": {"item": "mi_mod:samurai_ship"}}

@@ -1,6 +1,10 @@
 package com.mimod;
 
+import com.mimod.ship.SamuraiShip;
+import com.mimod.ship.ShipItem;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.BlockItem;
@@ -46,6 +50,14 @@ public class KatanaMod {
             BLOCK_ENTITIES.register("katana_stand",
                     () -> BlockEntityType.Builder.of(KatanaStandBlockEntity::new, STAND.get()).build(null));
 
+    public static final DeferredRegister<EntityType<?>> ENTITIES =
+            DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MODID);
+    public static final RegistryObject<EntityType<SamuraiShip>> SHIP = ENTITIES.register("samurai_ship",
+            () -> EntityType.Builder.<SamuraiShip>of(SamuraiShip::new, MobCategory.MISC)
+                    .sized(3.4F, 1.2F).clientTrackingRange(10).build("samurai_ship"));
+    public static final RegistryObject<Item> SHIP_ITEM = ITEMS.register("samurai_ship",
+            () -> new ShipItem(new Item.Properties().stacksTo(1)));
+
     // Pestana propia del creativo
     public static final RegistryObject<CreativeModeTab> SAMURAI_TAB = TABS.register("samurai", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.mi_mod.samurai"))
@@ -53,6 +65,7 @@ public class KatanaMod {
             .displayItems((parameters, output) -> {
                 output.accept(KATANA.get());
                 output.accept(STAND_ITEM.get());
+                output.accept(SHIP_ITEM.get());
                 output.accept(HELMET.get());
                 output.accept(CHESTPLATE.get());
                 output.accept(LEGGINGS.get());
@@ -70,5 +83,6 @@ public class KatanaMod {
         ITEMS.register(bus);
         BLOCK_ENTITIES.register(bus);
         TABS.register(bus);
+        ENTITIES.register(bus);
     }
 }

@@ -7,5 +7,9 @@
  "itemGroup.mi_mod.samurai": "Samurái",
  "item.mi_mod.katana.ability": "Clic derecho: Golondrina (8 s)",
  "item.mi_mod.katana.ability2": "Agachado + clic derecho: Ira del Cielo (15 s)",
- "block.mi_mod.katana_stand": "Katana Stand"
+ "block.mi_mod.katana_stand": "Katana Stand",
+ "item.mi_mod.samurai_ship": "Barco samurái",
+ "entity.mi_mod.samurai_ship": "Barco samurái",
+ "entity.mi_mod.samurai_ship.open": "Velas desplegadas",
+ "entity.mi_mod.samurai_ship.closed": "Velas recogidas"
 }
