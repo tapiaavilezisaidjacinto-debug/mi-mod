@@ -44,9 +44,9 @@ public final class ShipLayout {
         DRAWERS(-2.55, 3.0, 0.55, 1.05, 0, 0.98, true),
         COOK(2.55, 3.0, 0.75, 0.95, 0, 1.85, true),
         REST(0, -10.6, 0.75, 0.9, 0, 0.6, false),
-        ANCHOR(0, 10.0, 0.75, 0.75, 0, 1.1, false),
-        SAILS(1.3, 1.0, 0.6, 0.6, 0, 1.1, false),
-        FISH(-2.3, 5.5, 0.6, 0.6, 0, 1.2, true);
+        ANCHOR(0, 10.0, 0.85, 0.85, 0, 1.2, true),
+        SAILS(1.7, 1.0, 0.8, 0.8, 0, 1.2, true),
+        FISH(-2.6, 5.5, 0.6, 0.6, 0, 1.4, true);
 
         public final double x, z, halfX, halfZ, from, to;
         public final boolean solid;

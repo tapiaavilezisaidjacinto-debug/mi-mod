@@ -129,8 +129,8 @@ public class SamuraiShip extends Entity {
         Double surface = waterSurface(getX(), getZ());
         double top = !sailsOpen() ? 0.22 : 0.45;
         if (anchored() || surface == null) {
-            speed *= 0.85;
-            turnSpeed *= 0.8F;
+            speed *= 0.8;
+            turnSpeed *= 0.7F;
         } else {
             if (forward > 0) speed = Math.min(top, speed + 0.006);
             else if (forward < 0) speed = Math.max(-0.12, speed - 0.008);
@@ -337,7 +337,9 @@ public class SamuraiShip extends Entity {
     /** El jugador uso una estacion de la cubierta (lado servidor). */
     public void use(ServerPlayer player, ShipLayout.Station station) {
         Vec3 at = toWorld(station.local()).add(0, 0.6, 0);
-        if (player.distanceToSqr(at) > 36 || player.isPassenger()) return;
+        boolean captain = player.getVehicle() == this
+                && (station == ShipLayout.Station.ANCHOR || station == ShipLayout.Station.SAILS);
+        if (!captain && (player.distanceToSqr(at) > 64 || player.isPassenger())) return;
         switch (station) {
             case HELM -> {
                 if (player.startRiding(this)) say(player, "helm");

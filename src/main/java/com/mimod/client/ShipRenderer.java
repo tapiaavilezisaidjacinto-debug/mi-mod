@@ -44,6 +44,8 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         int time = Integer.MIN_VALUE;
         float furl;
         float drop, lastDrop;   // cuanto ha bajado el ancla (0 a 1)
+        float winch, lastWinch, sailWinch, lastSailWinch;   // giro de los cabrestantes
+        float depth = -6;       // altura a la que llega el ancla abajo
     }
 
     private final Map<SamuraiShip, Rig> rigs = new WeakHashMap<>();
@@ -107,32 +109,91 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         pose.popPose();     // lo que sigue va en tamano real (bloques)
 
         VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(PROPS));
-        anchor(props, pose, Mth.lerp(partialTick, rig.lastDrop, rig.drop), light);
+        if (ship.anchored()) rig.depth = seabed(ship);
+        anchor(props, pose, Mth.lerp(partialTick, rig.lastDrop, rig.drop), rig.depth, light);
+        fishingLine(props, pose, ship.tickCount + partialTick, light);
+        winch(props, pose, 0, 10.0, Mth.lerp(partialTick, rig.lastWinch, rig.winch), light);
+        winch(props, pose, 1.7, 1.0, Mth.lerp(partialTick, rig.lastSailWinch, rig.sailWinch), light);
         // los muebles solo se dibujan de cerca, para no gastar rendimiento
         if (entityRenderDispatcher.distanceToSqr(ship) < 48 * 48) {
             drawMesh(props, pose, "props", light);
             drawMesh(props, pose, "glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
         }
+        ShipControls.Target target = ShipControls.highlighted;
+        if (target != null && target.ship() == ship) {   // contorno de lo que vas a usar
+            net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()),
+                    target.station().box(), 1.0F, 0.85F, 0.3F, 1.0F);
+        }
         pose.popPose();
         super.render(ship, yaw, partialTick, pose, buffers, light);
     }
 
-    /** Ancla colgada a un costado de la proa; baja al agua cuando se echa. */
-    private void anchor(VertexConsumer out, PoseStack pose, float drop, int light) {
-        double y = 2.0 - 6.0 * drop;
-        double top = com.mimod.ship.ShipLayout.deck(8.8) + 1.05;
-
-        pose.pushPose();                            // cuerda desde la serviola hasta la argolla
-        pose.translate(3.3, y + 2.85, 8.8);
-        pose.scale(1.0F, (float) (top - (y + 2.85)), 1.0F);
+    /** Cuerda recta entre dos alturas. */
+    private void line(VertexConsumer out, PoseStack pose, double x, double z, double bottom, double top, int light) {
+        pose.pushPose();
+        pose.translate(x, bottom, z);
+        pose.scale(1.0F, (float) (top - bottom), 1.0F);
         drawMesh(out, pose, "line", light);
         pose.popPose();
+    }
+
+    /** Ancla colgada a un costado de la proa; al echarla se hunde hasta el fondo. */
+    private void anchor(VertexConsumer out, PoseStack pose, float drop, float depth, int light) {
+        double y = 2.0 - (2.0 - depth) * drop;
+        double top = com.mimod.ship.ShipLayout.deck(8.8) + 1.05;
+        line(out, pose, 3.3, 8.8, y + 2.85, top, light);
 
         pose.pushPose();
         pose.translate(3.3, y, 8.8);
         pose.mulPose(Axis.YP.rotationDegrees(90));
         drawMesh(out, pose, "anchor", light);
         pose.popPose();
+    }
+
+    /** Cana fija en la barandilla, con el sedal metido en el mar y su flotador. */
+    private void fishingLine(VertexConsumer out, PoseStack pose, float time, int light) {
+        drawMesh(out, pose, "rod", light);
+        double bob = 1.9 + Mth.sin(time * 0.12F) * 0.06;
+        line(out, pose, -5.0, 6.4, bob, 5.95, light);
+        pose.pushPose();
+        pose.translate(-5.0, bob, 6.4);
+        drawMesh(out, pose, "bobber", light);
+        pose.popPose();
+        line(out, pose, -5.0, 6.4, 0.4, bob, light);   // tramo sumergido
+    }
+
+    private void winch(VertexConsumer out, PoseStack pose, double x, double z, float angle, int light) {
+        pose.pushPose();
+        pose.translate(x, com.mimod.ship.ShipLayout.deck(z), z);
+        pose.mulPose(Axis.YP.rotation(angle));
+        drawMesh(out, pose, "winch", light);
+        pose.popPose();
+    }
+
+    /** Busca el fondo bajo el ancla (como mucho 14 bloques). */
+    private float seabed(SamuraiShip ship) {
+        net.minecraft.world.phys.Vec3 at = ship.toWorld(new net.minecraft.world.phys.Vec3(3.3, 1.5, 8.8));
+        net.minecraft.core.BlockPos.MutableBlockPos pos = new net.minecraft.core.BlockPos.MutableBlockPos();
+        for (int down = 0; down < 14; down++) {
+            pos.set(at.x, at.y - down, at.z);
+            if (!ship.level().getBlockState(pos).getCollisionShape(ship.level(), pos).isEmpty()) {
+                return (float) Math.min(0.5, pos.getY() + 1 - ship.getY());
+            }
+        }
+        return -12.0F;
+    }
+
+    private void sound(SamuraiShip ship, net.minecraft.sounds.SoundEvent sound) {
+        ship.level().playLocalSound(ship.getX(), ship.getY() + 4, ship.getZ(), sound,
+                net.minecraft.sounds.SoundSource.BLOCKS, 0.8F, 0.8F, false);
+    }
+
+    private void splash(SamuraiShip ship, net.minecraft.world.phys.Vec3 local, int count) {
+        net.minecraft.world.phys.Vec3 at = ship.toWorld(local);
+        for (int i = 0; i < count; i++) {
+            ship.level().addParticle(net.minecraft.core.particles.ParticleTypes.SPLASH,
+                    at.x + (Math.random() - 0.5), at.y + 0.1, at.z + (Math.random() - 0.5), 0, 0.1, 0);
+        }
     }
 
     private Rig update(SamuraiShip ship) {
@@ -153,8 +214,22 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         while (rig.time < ship.tickCount) {
             rig.time++;
             rig.lastDrop = rig.drop;
-            rig.drop = Mth.approach(rig.drop, ship.anchored() ? 1 : 0, 0.025F);
-            rig.furl = Mth.approach(rig.furl, ship.sailsOpen() ? 0 : 1, 0.04F);
+            rig.drop = Mth.approach(rig.drop, ship.anchored() ? 1 : 0, 0.012F);
+            rig.lastWinch = rig.winch;
+            rig.lastSailWinch = rig.sailWinch;
+            if (rig.drop != rig.lastDrop) {
+                rig.winch += rig.drop > rig.lastDrop ? 0.22F : -0.14F;
+                if (rig.time % 6 == 0) sound(ship, net.minecraft.sounds.SoundEvents.CHAIN_STEP);
+                float a = 2.0F - (2.0F - rig.depth) * rig.lastDrop, b = 2.0F - (2.0F - rig.depth) * rig.drop;
+                if ((a - 1.9F) * (b - 1.9F) <= 0) splash(ship, new net.minecraft.world.phys.Vec3(3.3, 1.9, 8.8), 40);
+            }
+            float furlBefore = rig.furl;
+            rig.furl = Mth.approach(rig.furl, ship.sailsOpen() ? 0 : 1, 0.015F);
+            if (rig.furl != furlBefore) {
+                rig.sailWinch += rig.furl > furlBefore ? 0.18F : -0.18F;
+                if (rig.time % 8 == 0) sound(ship, net.minecraft.sounds.SoundEvents.WOOD_STEP);
+            }
+            if (rig.time % 30 == 0) splash(ship, new net.minecraft.world.phys.Vec3(-5.0, 1.9, 6.4), 2);
             float breeze = 0.0075F + 0.002F * Mth.sin(rig.time * 0.013F);
             for (int n = 0; n < rig.cloths.length; n++) {
                 Cloth cloth = rig.cloths[n];
