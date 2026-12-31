@@ -157,6 +157,29 @@ public class SamuraiShip extends Entity {
         return entityData.get(ANCHORED);
     }
 
+    // ---------- balanceo ----------
+
+    private static final float[] STILL = {0, 0, 0};
+    private boolean afloat = true;
+
+    /** Como se mece ahora: {subida en bloques, cabeceo, alabeo} (angulos en radianes). */
+    public float[] motion(float partial) {
+        if (!afloat) return STILL;
+        double t = level().getGameTime() + partial;
+        double phase = getX() * 0.05 + getZ() * 0.03;
+        float k = com.mimod.Waves.strength(level());
+        float heave = (float) (0.14 * Math.sin(t * 0.055 + phase + 0.7)) * k;
+        float pitch = (float) (0.026 * Math.sin(t * 0.045 + phase) + 0.009 * Math.sin(t * 0.081)) * k;
+        float roll = (float) (0.042 * Math.sin(t * 0.062 + phase + 1.3) + 0.012 * Math.sin(t * 0.11)) * k;
+        return new float[]{heave, pitch, roll};
+    }
+
+    /** Cuanto sube o baja un punto de la cubierta por el balanceo. */
+    public double sway(double x, double z) {
+        float[] m = motion(0);
+        return m[0] - z * Math.sin(m[1]) + x * Math.sin(m[2]);
+    }
+
     // ---------- coordenadas ----------
 
     public Vec3 toWorld(Vec3 local) {
@@ -186,6 +209,7 @@ public class SamuraiShip extends Entity {
         } else {
             setYRot(entityData.get(YAW));
         }
+        if (tickCount % 10 == 1) afloat = waterSurface(getX(), getZ()) != null;
         carry();
         if (level().isClientSide && tickCount % 7 == 0) {   // humo del horno
             for (ShipModule m : modules()) {
@@ -310,7 +334,7 @@ public class SamuraiShip extends Entity {
 
         Vec3 p = toLocal(entity.position());
         if (p.z < ShipLayout.STERN - 0.3 || p.z > ShipLayout.BOW) return;
-        double deck = ShipLayout.deck(p.z), half = ShipLayout.halfWidth(p.z) - 0.25;
+        double deck = ShipLayout.deck(p.z) + sway(p.x, p.z), half = ShipLayout.halfWidth(p.z) - 0.25;
         boolean aboard = before != null;
         double x = p.x, y = p.y, z = p.z;
 
@@ -347,8 +371,9 @@ public class SamuraiShip extends Entity {
             z = out[1];
         }
         Vec3 motion = entity.getDeltaMovement();
-        double floor = ShipLayout.deck(z);
-        if (y <= floor + 0.02 && motion.y <= 0) {
+        double floor = ShipLayout.deck(z) + sway(x, z);
+        // si ya estaba a bordo, sigue pegado a la cubierta cuando esta baja
+        if (motion.y <= 0 && (y <= floor + 0.02 || (aboard && y - floor < 0.3))) {
             y = floor;
             entity.setDeltaMovement(motion.x, 0, motion.z);
             entity.setOnGround(true);
@@ -359,7 +384,7 @@ public class SamuraiShip extends Entity {
     }
 
     private static double[] pushOut(double x, double y, double z, AABB box) {
-        if (y >= box.maxY - 0.1) return new double[]{x, z};
+        if (y >= box.maxY + 0.35) return new double[]{x, z};
         double cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
         double inX = (box.maxX - box.minX) / 2 + 0.3 - Math.abs(x - cx);
         double inZ = (box.maxZ - box.minZ) / 2 + 0.3 - Math.abs(z - cz);
@@ -373,7 +398,7 @@ public class SamuraiShip extends Entity {
         Vec3 p = toLocal(player.position());
         boolean on = p.z > ShipLayout.STERN - 1 && p.z < ShipLayout.BOW
                 && Math.abs(p.x) < ShipLayout.halfWidth(p.z) + 0.3
-                && p.y > ShipLayout.deck(p.z) - 1 && p.y < ShipLayout.deck(p.z) + 4;
+                && p.y > ShipLayout.deck(p.z) - 1.5 && p.y < ShipLayout.deck(p.z) + 4.5;
         if (on && !player.getAbilities().mayfly) {
             player.getAbilities().mayfly = true;
             player.getPersistentData().putBoolean(ShipEvents.ON_DECK, true);
@@ -413,7 +438,7 @@ public class SamuraiShip extends Entity {
     @Override
     protected void positionRider(Entity passenger, Entity.MoveFunction move) {
         if (!hasPassenger(passenger)) return;
-        Vec3 p = toWorld(new Vec3(0, ShipLayout.deck(-9.5) + 0.35, -9.5));
+        Vec3 p = toWorld(new Vec3(0, ShipLayout.deck(-9.5) + 0.35 + sway(0, -9.5), -9.5));
         move.accept(passenger, p.x, p.y, p.z);
         float turn = net.minecraft.util.Mth.wrapDegrees(getYRot() - yRotO);
         passenger.setYRot(passenger.getYRot() + turn);

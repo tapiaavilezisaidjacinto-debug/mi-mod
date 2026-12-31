@@ -64,6 +64,12 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
                        MultiBufferSource buffers, int light) {
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-yaw));
+        // balanceo: gira alrededor de la linea de flotacion
+        float[] sway = ship.motion(partialTick);
+        pose.translate(0, sway[0] + com.mimod.ship.ShipLayout.DRAFT, 0);
+        pose.mulPose(Axis.XP.rotation(sway[1]));
+        pose.mulPose(Axis.ZP.rotation(sway[2]));
+        pose.translate(0, -com.mimod.ship.ShipLayout.DRAFT, 0);
         pose.pushPose();
         pose.scale(com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE);
         Matrix4f matrix = pose.last().pose();
@@ -152,7 +158,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             double water = Double.NaN;
             if (ship.lineInWater(m)) {
                 Double surface = com.mimod.furniture.Fishing.waterUnder(ship.level(), ship.toWorld(tip));
-                if (surface != null) water = surface - ship.getY();
+                if (surface != null) water = surface - ship.getY() - ship.sway(tip.x, tip.z);
             }
             FishingLine line = rig.lines.computeIfAbsent(m.id, id -> new FishingLine());
             double drift = Math.hypot(ship.getX() - ship.xOld, ship.getZ() - ship.zOld);

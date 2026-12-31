@@ -116,7 +116,7 @@ public final class ShipControls {
             if (look.y > -0.05) continue;
             for (double t = 0.5; t < 8; t += 0.05) {
                 Vec3 p = eye.add(look.scale(t));
-                if (p.z < ShipLayout.STERN || p.z > ShipLayout.BOW || p.y > ShipLayout.deck(p.z)) continue;
+                if (p.z < ShipLayout.STERN || p.z > ShipLayout.BOW || p.y > ShipLayout.deck(p.z) + ship.sway(p.x, p.z)) continue;
                 if (Math.abs(p.x) > ShipLayout.halfWidth(p.z)) break;
                 float x = Math.round(p.x * 4) / 4.0F, z = Math.round(p.z * 4) / 4.0F;
                 // el mueble te mira; la cana apunta hacia donde miras
