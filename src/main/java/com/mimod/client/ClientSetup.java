@@ -28,5 +28,6 @@ public final class ClientSetup {
     @SubscribeEvent
     public static void registerKeys(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
         event.register(ShipControls.EDITOR);
+        event.register(ShipControls.ROTATE);
     }
 }

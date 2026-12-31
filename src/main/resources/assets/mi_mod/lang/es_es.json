@@ -37,10 +37,10 @@
  "item.mi_mod.blueprint": "Plano del barco (C: modo editor)",
  "key.mi_mod.editor": "Modo editor del barco",
  "key.categories.mi_mod": "Mod Samurái",
- "editor.mi_mod.on": "MODO EDITOR: clic derecho toma un mueble · Shift + clic derecho lo guarda · C sale",
+ "editor.mi_mod.on": "MODO EDITOR: clic derecho toma · R gira · Shift + clic derecho guarda · C sale",
  "editor.mi_mod.off": "Saliste del modo editor",
  "editor.mi_mod.need_plan": "Ten el plano del barco en la mano",
- "editor.mi_mod.carrying": "Clic derecho: soltar · Clic izquierdo: girar",
+ "editor.mi_mod.carrying": "Clic derecho: soltar · R: girar",
  "editor.mi_mod.no_room": "Ahí no cabe",
  "entity.mi_mod.samurai_ship.not_empty": "Vacíalo antes de guardarlo",
  "station.mi_mod.chest": "Cofre — clic derecho",
@@ -54,5 +54,7 @@
  "fishing.mi_mod.pulling": "Aguanta... %s",
  "fishing.mi_mod.broke": "Jalaste muy rápido y se rompió el hilo",
  "fishing.mi_mod.escaped": "Tardaste mucho y el pez escapó",
- "fishing.mi_mod.caught": "¡Atrapaste: %s!"
+ "fishing.mi_mod.caught": "¡Atrapaste: %s!",
+ "key.mi_mod.rotate": "Girar mueble",
+ "editor.mi_mod.no_turn": "No hay espacio para girarlo ahí: muévelo un poco"
 }

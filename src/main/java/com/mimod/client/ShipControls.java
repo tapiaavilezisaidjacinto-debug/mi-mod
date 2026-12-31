@@ -34,6 +34,10 @@ public final class ShipControls {
     static final KeyMapping EDITOR = new KeyMapping("key.mi_mod.editor", InputConstants.Type.KEYSYM,
             GLFW.GLFW_KEY_C, "key.categories.mi_mod");
 
+    static final KeyMapping ROTATE = new KeyMapping("key.mi_mod.rotate", InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_R, "key.categories.mi_mod");
+    private static int placeTurn;       // giro extra al poner un mueble desde la mano
+
     /** Algo que se puede usar: una cosa fija (station) o un mueble (module). */
     record Target(SamuraiShip ship, ShipLayout.Station station, int module, int part, AABB box) {}
 
@@ -118,7 +122,7 @@ public final class ShipControls {
                 // el mueble te mira; la cana apunta hacia donde miras
                 double sign = type == Furniture.FISHER ? 1 : -1;
                 int rot = fixedRot != null ? fixedRot
-                        : (int) Math.round(Math.atan2(sign * look.x, sign * look.z) / (Math.PI / 2)) & 3;
+                        : ((int) Math.round(Math.atan2(sign * look.x, sign * look.z) / (Math.PI / 2)) + placeTurn) & 3;
                 boolean valid = ShipLayout.canPlace(ship.modules(), type, x, z, rot, moving);
                 return new Ghost(ship, type, x, z, rot, moving, valid);
             }
@@ -151,6 +155,25 @@ public final class ShipControls {
             }
         } else {
             highlighted = aimed();
+        }
+    }
+
+    /** Tecla R: gira lo que colocas, lo que llevas o (en modo editor) lo que miras. */
+    private static void rotate(LocalPlayer player) {
+        if (player.isPassenger()) return;
+        if (heldFurniture(player) != null) {
+            placeTurn = (placeTurn + 1) & 3;
+        } else if (editing && carried >= 0) {
+            carriedRot = (carriedRot + 1) & 3;
+        } else if (editing && highlighted != null) {
+            ShipModule m = highlighted.ship().module(highlighted.module());
+            if (m == null) return;
+            int rot = (m.rot + 1) & 3;
+            if (ShipLayout.canPlace(highlighted.ship().modules(), m.type, m.x, m.z, rot, m.id)) {
+                send(highlighted.ship(), ShipNetwork.MOVE, m.id, m.x, m.z, rot);
+            } else {
+                message("editor.mi_mod.no_turn");
+            }
         }
     }
 
@@ -228,6 +251,8 @@ public final class ShipControls {
             editing = false;
             carried = -1;
         }
+
+        while (ROTATE.consumeClick()) rotate(player);
 
         // manejando: Espacio echa o sube el ancla, Ctrl abre o recoge las velas
         boolean jump = mc.screen == null && mc.options.keyJump.isDown();
