@@ -12,6 +12,16 @@ import net.minecraft.world.phys.AABB;
 
 public class KatanaStandBlockEntity extends BlockEntity {
     private ItemStack katana = ItemStack.EMPTY;
+    private long takenAt = Long.MIN_VALUE / 2;
+
+    /** Recien retirada: evita que el mismo golpe (o el siguiente) rompa la mesa. */
+    public boolean justTaken() {
+        return level != null && level.getGameTime() - takenAt < 20;
+    }
+
+    private void remember(ItemStack next) {
+        if (level != null && !katana.isEmpty() && next.isEmpty()) takenAt = level.getGameTime();
+    }
 
     public KatanaStandBlockEntity(BlockPos pos, BlockState state) {
         super(KatanaMod.STAND_ENTITY.get(), pos, state);
@@ -22,6 +32,7 @@ public class KatanaStandBlockEntity extends BlockEntity {
     }
 
     public void setKatana(ItemStack stack) {
+        remember(stack);
         katana = stack;
         setChanged();
         if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -36,7 +47,9 @@ public class KatanaStandBlockEntity extends BlockEntity {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        katana = ItemStack.of(tag.getCompound("katana"));
+        ItemStack next = ItemStack.of(tag.getCompound("katana"));
+        remember(next);
+        katana = next;
     }
 
     @Override

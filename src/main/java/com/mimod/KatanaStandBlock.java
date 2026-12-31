@@ -19,6 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
@@ -58,13 +59,14 @@ public class KatanaStandBlock extends BaseEntityBlock {
         return new KatanaStandBlockEntity(pos, state);
     }
 
-    /** Clic derecho: poner la katana o, con la mano vacia, retirarla. */
+    /** Clic derecho: poner la katana o retirarla. */
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
         if (!(level.getBlockEntity(pos) instanceof KatanaStandBlockEntity stand)) return InteractionResult.PASS;
         ItemStack held = player.getItemInHand(hand);
-        if (stand.getKatana().isEmpty() && held.getItem() instanceof KatanaItem) {
+        if (stand.getKatana().isEmpty()) {
+            if (!(held.getItem() instanceof KatanaItem) || stand.justTaken()) return InteractionResult.PASS;
             if (!level.isClientSide) {
                 stand.setKatana(held.copyWithCount(1));
                 held.shrink(1);
@@ -72,15 +74,37 @@ public class KatanaStandBlock extends BaseEntityBlock {
             }
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
-        if (!stand.getKatana().isEmpty() && hand == InteractionHand.MAIN_HAND && held.isEmpty()) {
-            if (!level.isClientSide) {
-                player.setItemInHand(hand, stand.getKatana().copy());
-                stand.setKatana(ItemStack.EMPTY);
-                level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_GENERIC, SoundSource.BLOCKS, 1.0F, 1.0F);
-            }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+        if (!level.isClientSide) takeKatana(level, pos, player, stand);
+        return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    private static void takeKatana(Level level, BlockPos pos, Player player, KatanaStandBlockEntity stand) {
+        ItemStack katana = stand.getKatana().copy();
+        stand.setKatana(ItemStack.EMPTY);
+        if (player.getMainHandItem().isEmpty()) {
+            player.setItemInHand(InteractionHand.MAIN_HAND, katana);
+        } else if (!player.getInventory().add(katana)) {
+            player.drop(katana, false);
         }
-        return InteractionResult.PASS;
+        level.playSound(null, pos, SoundEvents.ARMOR_EQUIP_GENERIC, SoundSource.BLOCKS, 1.0F, 1.0F);
+    }
+
+    /**
+     * Golpear una mesa con katana solo saca la katana; la mesa se queda.
+     * Para romper la mesa hay que golpearla cuando ya esta vacia.
+     */
+    @Override
+    public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player,
+                                       boolean willHarvest, FluidState fluid) {
+        if (level.getBlockEntity(pos) instanceof KatanaStandBlockEntity stand) {
+            if (!stand.getKatana().isEmpty()) {
+                if (!level.isClientSide) takeKatana(level, pos, player, stand);
+                return false;
+            }
+            if (stand.justTaken()) return false;
+        }
+        return super.onDestroyedByPlayer(state, level, pos, player, willHarvest, fluid);
     }
 
     @Override
