@@ -41,7 +41,7 @@ public final class ShipCamera {
         Vec3 back = new Vec3(camera.getLookVector()).scale(-1);
         // no meterse dentro del terreno
         HitResult hit = mc.level.clip(new ClipContext(from, from.add(back.scale(EXTRA + 1)),
-                ClipContext.Block.VISUAL, ClipContext.Fluid.NONE, mc.player));
+                ClipContext.Block.VISUAL, ClipContext.Fluid.ANY, mc.player));
         double distance = hit.getType() == HitResult.Type.MISS ? EXTRA
                 : Math.max(0, hit.getLocation().distanceTo(from) - 1);
         camera.move(-distance, 0, 0);

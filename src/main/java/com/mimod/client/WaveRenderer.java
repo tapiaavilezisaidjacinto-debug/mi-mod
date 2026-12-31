@@ -111,30 +111,25 @@ public final class WaveRenderer {
                 if (total < 0.01) continue;
                 pos.set(originX + i, sea + 1, originZ + j);
                 int light = LevelRenderer.getLightColor(level, pos);
-                // inclinacion de la ola, para que la luz marque crestas y valles
-                float sx = (float) ((h[3] + h[2] - h[0] - h[1]) / 2), sz = (float) ((h[1] + h[2] - h[0] - h[3]) / 2);
-                float length = (float) Math.sqrt(sx * sx * 9 + sz * sz * 9 + 1);
                 int rgb = color[i][j];
                 for (int c = 0; c < 4; c++) {
-                    float foam = (float) Math.max(0, Math.min(1, (h[c] / (HEIGHT * strength) - 0.72) * 3));
-                    int r = (int) mix((rgb >> 16) & 255, 235, foam);
-                    int g = (int) mix((rgb >> 8) & 255, 245, foam);
-                    int b = (int) mix(rgb & 255, 250, foam);
-                    int alpha = (int) (Math.min(1, h[c] * 8) * (125 + 90 * foam));
+                    // solo el color del agua: un poco mas oscuro en el valle, sin brillos ni espuma
+                    float crest = (float) Math.max(0, Math.min(1, h[c] / (HEIGHT * strength)));
+                    float shade = 0.62F + 0.3F * crest;
+                    int r = (int) (((rgb >> 16) & 255) * shade);
+                    int g = (int) (((rgb >> 8) & 255) * shade);
+                    int b = (int) ((rgb & 255) * shade);
+                    int alpha = (int) (Math.min(1, h[c] * 8) * 120);
                     out.vertex(matrix, originX + i + corners[c][0], (float) (surface + h[c]), originZ + j + corners[c][1])
                             .color(r, g, b, alpha)
                             .uv(corners[c][0] == 0 ? sprite.getU0() : sprite.getU1(),
                                     corners[c][1] == 0 ? sprite.getV0() : sprite.getV1())
                             .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
-                            .normal(normal, -sx * 3 / length, 1 / length, -sz * 3 / length).endVertex();
+                            .normal(normal, 0, 1, 0).endVertex();
                 }
             }
         }
         pose.popPose();
         buffers.endBatch(type);
-    }
-
-    private static float mix(float a, float b, float t) {
-        return a + (b - a) * t;
     }
 }

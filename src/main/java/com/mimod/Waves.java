@@ -8,7 +8,7 @@ public final class Waves {
 
     /** Con lluvia o tormenta el mar se pica mas. */
     public static float strength(Level level) {
-        return 1.0F + 0.5F * level.getRainLevel(1.0F) + 0.5F * level.getThunderLevel(1.0F);
+        return 1.0F + 0.3F * level.getRainLevel(1.0F) + 1.1F * level.getThunderLevel(1.0F);
     }
 
     /** Forma de la ola en un punto, de 0 (valle) a 1 (cresta). */

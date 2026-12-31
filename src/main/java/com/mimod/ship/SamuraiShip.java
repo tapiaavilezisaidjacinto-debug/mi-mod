@@ -167,10 +167,13 @@ public class SamuraiShip extends Entity {
         if (!afloat) return STILL;
         double t = level().getGameTime() + partial;
         double phase = getX() * 0.05 + getZ() * 0.03;
-        float k = com.mimod.Waves.strength(level());
-        float heave = (float) (0.14 * Math.sin(t * 0.055 + phase + 0.7)) * k;
-        float pitch = (float) (0.026 * Math.sin(t * 0.045 + phase) + 0.009 * Math.sin(t * 0.081)) * k;
-        float roll = (float) (0.042 * Math.sin(t * 0.062 + phase + 1.3) + 0.012 * Math.sin(t * 0.11)) * k;
+        // con buen tiempo apenas se mece; en tormenta, mucho
+        float storm = level().getThunderLevel(1.0F);
+        float k = 0.35F + 0.35F * level().getRainLevel(1.0F) + 1.6F * storm;
+        float gust = storm * (float) Math.sin(t * 0.13 + phase);     // golpes de mar
+        float heave = (float) (0.14 * Math.sin(t * 0.055 + phase + 0.7)) * k + 0.08F * gust;
+        float pitch = (float) (0.026 * Math.sin(t * 0.045 + phase) + 0.009 * Math.sin(t * 0.081)) * k + 0.012F * gust;
+        float roll = (float) (0.042 * Math.sin(t * 0.062 + phase + 1.3) + 0.012 * Math.sin(t * 0.11)) * k + 0.022F * gust;
         return new float[]{heave, pitch, roll};
     }
 
