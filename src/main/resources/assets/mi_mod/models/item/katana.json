@@ -5,7 +5,7 @@
  "automatic_culling": false,
  "gui_light": "front",
  "textures": {
-  "particle": "mi_mod:item/katana"
+  "particle": "mi_mod:block/katana_blade"
  },
  "display": {
   "thirdperson_righthand": {
