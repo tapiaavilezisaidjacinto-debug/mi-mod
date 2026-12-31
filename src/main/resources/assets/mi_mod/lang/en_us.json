@@ -24,10 +24,12 @@
  "station.mi_mod.helm": "Timón — clic derecho",
  "station.mi_mod.chest_left": "Bodega izquierda — clic derecho",
  "station.mi_mod.chest_right": "Bodega derecha — clic derecho",
- "station.mi_mod.craft": "Mesa de trabajo — clic derecho",
- "station.mi_mod.cook": "Cocina (con comida cruda en la mano) — clic derecho",
+ "station.mi_mod.craft": "Fabricar sobre la mesa — clic derecho",
+ "station.mi_mod.cook": "Horno de piedra (con comida cruda en la mano) — clic derecho",
  "station.mi_mod.rest": "Futón: descansar — clic derecho",
  "station.mi_mod.anchor": "Ancla — clic derecho",
  "station.mi_mod.sails": "Velas — clic derecho",
- "station.mi_mod.fish": "Barril de pesca — clic derecho"
+ "station.mi_mod.fish": "Barril de pesca — clic derecho",
+ "station.mi_mod.drawers": "Cajones de la mesa — clic derecho",
+ "entity.mi_mod.samurai_ship.drawers": "Cajones de la mesa"
 }

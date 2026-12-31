@@ -29,6 +29,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
 import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -52,6 +53,7 @@ public class SamuraiShip extends Entity {
 
     public final SimpleContainer leftChest = new SimpleContainer(54);
     public final SimpleContainer rightChest = new SimpleContainer(54);
+    public final SimpleContainer drawers = new SimpleContainer(18);
 
     private double speed;
     private float turnSpeed;
@@ -111,6 +113,10 @@ public class SamuraiShip extends Entity {
             lerpSteps--;
         }
         carry();
+        if (level().isClientSide && tickCount % 7 == 0) {   // humo del horno
+            Vec3 top = toWorld(ShipLayout.Station.COOK.local().add(0, 1.95, 0));
+            level().addParticle(net.minecraft.core.particles.ParticleTypes.SMOKE, top.x, top.y, top.z, 0, 0.03, 0);
+        }
     }
 
     private void sail() {
@@ -240,6 +246,14 @@ public class SamuraiShip extends Entity {
                 z = mast + dz / d * 0.75;
             }
         }
+        // muebles: no se atraviesan
+        for (ShipLayout.Station s : ShipLayout.Station.values()) {
+            if (!s.solid || y >= ShipLayout.deck(s.z) + s.to - 0.1) continue;
+            double inX = s.halfX + 0.3 - Math.abs(x - s.x), inZ = s.halfZ + 0.3 - Math.abs(z - s.z);
+            if (inX <= 0 || inZ <= 0) continue;
+            if (inX < inZ) x += x >= s.x ? inX : -inX;
+            else z += z >= s.z ? inZ : -inZ;
+        }
         Vec3 motion = entity.getDeltaMovement();
         double floor = ShipLayout.deck(z);
         if (y <= floor + 0.02 && motion.y <= 0) {
@@ -330,6 +344,12 @@ public class SamuraiShip extends Entity {
             }
             case CHEST_LEFT -> openChest(player, leftChest, at);
             case CHEST_RIGHT -> openChest(player, rightChest, at);
+            case DRAWERS -> {
+                sound(SoundEvents.BARREL_OPEN, at);
+                player.openMenu(new SimpleMenuProvider((id, inventory, p) ->
+                        new ChestMenu(MenuType.GENERIC_9x2, id, inventory, drawers, 2),
+                        Component.translatable("entity.mi_mod.samurai_ship.drawers")));
+            }
             case CRAFT -> NetworkHooks.openScreen(player, new SimpleMenuProvider((id, inventory, p) ->
                     new CraftingMenu(id, inventory, ContainerLevelAccess.create(level(), BlockPos.containing(at))) {
                         @Override
@@ -412,6 +432,7 @@ public class SamuraiShip extends Entity {
         if (player.getAbilities().instabuild || damage > 60) {
             Containers.dropContents(level(), blockPosition().above(3), leftChest);
             Containers.dropContents(level(), blockPosition().above(3), rightChest);
+            Containers.dropContents(level(), blockPosition().above(3), drawers);
             if (!player.getAbilities().instabuild) spawnAtLocation(new ItemStack(KatanaMod.SHIP_ITEM.get()), 3);
             discard();
         }
@@ -442,8 +463,9 @@ public class SamuraiShip extends Entity {
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putBoolean("sails", sailsOpen());
         tag.putBoolean("anchored", anchored());
-        tag.put("left", leftChest.createTag());
-        tag.put("right", rightChest.createTag());
+        tag.put("left", save(leftChest));
+        tag.put("right", save(rightChest));
+        tag.put("drawers", save(drawers));
     }
 
     @Override
@@ -452,13 +474,27 @@ public class SamuraiShip extends Entity {
         entityData.set(ANCHORED, tag.getBoolean("anchored"));
         load(leftChest, tag.getList("left", 10));
         load(rightChest, tag.getList("right", 10));
+        load(drawers, tag.getList("drawers", 10));
+    }
+
+    /** Guarda cada objeto con su casilla, para que no se desordene al volver a entrar. */
+    private static ListTag save(SimpleContainer chest) {
+        ListTag list = new ListTag();
+        for (int i = 0; i < chest.getContainerSize(); i++) {
+            if (chest.getItem(i).isEmpty()) continue;
+            CompoundTag entry = chest.getItem(i).save(new CompoundTag());
+            entry.putByte("Slot", (byte) i);
+            list.add(entry);
+        }
+        return list;
     }
 
     private static void load(SimpleContainer chest, ListTag list) {
         chest.clearContent();
-        // createTag guarda los objetos en orden, sin huecos
-        for (int i = 0; i < list.size() && i < chest.getContainerSize(); i++) {
-            chest.setItem(i, ItemStack.of(list.getCompound(i)));
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompound(i);
+            int slot = entry.contains("Slot") ? entry.getByte("Slot") : i;
+            if (slot >= 0 && slot < chest.getContainerSize()) chest.setItem(slot, ItemStack.of(entry));
         }
     }
 

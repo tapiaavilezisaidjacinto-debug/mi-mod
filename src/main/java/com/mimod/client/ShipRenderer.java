@@ -25,7 +25,7 @@ import java.util.WeakHashMap;
 /** Dibuja el casco (malla propia) y las velas y banderas simuladas. */
 public class ShipRenderer extends EntityRenderer<SamuraiShip> {
     private static final ResourceLocation TEXTURE = new ResourceLocation("mi_mod", "textures/entity/samurai_ship.png");
-    private static final ResourceLocation MESH = new ResourceLocation("mi_mod", "ship/hull.txt");
+    private static final ResourceLocation PROPS = new ResourceLocation("mi_mod", "textures/entity/ship_props.png");
 
     // zonas de la textura (pixeles de 1024): x, y, ancho, alto
     private static final float[] SAIL = {0, 512, 384, 512};
@@ -43,10 +43,11 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
                 new Cloth(true, 1.2F, 5.55F, -4.9F, 1.5F, 1.45F, 9, 8)};
         int time = Integer.MIN_VALUE;
         float furl;
+        float drop, lastDrop;   // cuanto ha bajado el ancla (0 a 1)
     }
 
     private final Map<SamuraiShip, Rig> rigs = new WeakHashMap<>();
-    private List<float[]> hull;
+    private final Map<String, List<float[]>> meshes = new java.util.HashMap<>();
 
     public ShipRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -58,22 +59,32 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         return TEXTURE;
     }
 
-    private List<float[]> hull() {
-        if (hull == null) {
-            hull = new ArrayList<>();
-            try (BufferedReader reader = Minecraft.getInstance().getResourceManager().openAsReader(MESH)) {
+    /** Lee una malla (x y z u v nx ny nz por vertice) una sola vez. */
+    private List<float[]> mesh(String name) {
+        return meshes.computeIfAbsent(name, n -> {
+            List<float[]> list = new ArrayList<>();
+            ResourceLocation file = new ResourceLocation("mi_mod", "ship/" + n + ".txt");
+            try (BufferedReader reader = Minecraft.getInstance().getResourceManager().openAsReader(file)) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     String[] parts = line.trim().split(" ");
                     float[] v = new float[parts.length];
                     for (int i = 0; i < parts.length; i++) v[i] = Float.parseFloat(parts[i]);
-                    hull.add(v);
+                    list.add(v);
                 }
             } catch (IOException e) {
-                throw new IllegalStateException("No se pudo leer el modelo del barco", e);
+                throw new IllegalStateException("No se pudo leer el modelo del barco: " + n, e);
             }
+            return list;
+        });
+    }
+
+    private void drawMesh(VertexConsumer out, PoseStack pose, String name, int light) {
+        Matrix4f matrix = pose.last().pose();
+        Matrix3f normal = pose.last().normal();
+        for (float[] v : mesh(name)) {
+            vertex(out, matrix, normal, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], light);
         }
-        return hull;
     }
 
     @Override
@@ -81,21 +92,47 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
                        MultiBufferSource buffers, int light) {
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-yaw));
+        pose.pushPose();
         pose.scale(com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE);
         Matrix4f matrix = pose.last().pose();
         Matrix3f normal = pose.last().normal();
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
-        for (float[] v : hull()) {
-            vertex(out, matrix, normal, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], light);
-        }
+        drawMesh(out, pose, "hull", light);
 
         Rig rig = update(ship);
         for (int n = 0; n < rig.cloths.length; n++) {
             float[] area = n < 3 ? SAIL : n < 6 ? PENNANT : FLAG;
             draw(out, matrix, normal, rig.cloths[n], area, partialTick, light);
         }
+        pose.popPose();     // lo que sigue va en tamano real (bloques)
+
+        VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(PROPS));
+        anchor(props, pose, Mth.lerp(partialTick, rig.lastDrop, rig.drop), light);
+        // los muebles solo se dibujan de cerca, para no gastar rendimiento
+        if (entityRenderDispatcher.distanceToSqr(ship) < 48 * 48) {
+            drawMesh(props, pose, "props", light);
+            drawMesh(props, pose, "glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
+        }
         pose.popPose();
         super.render(ship, yaw, partialTick, pose, buffers, light);
+    }
+
+    /** Ancla colgada a un costado de la proa; baja al agua cuando se echa. */
+    private void anchor(VertexConsumer out, PoseStack pose, float drop, int light) {
+        double y = 2.0 - 6.0 * drop;
+        double top = com.mimod.ship.ShipLayout.deck(8.8) + 1.05;
+
+        pose.pushPose();                            // cuerda desde la serviola hasta la argolla
+        pose.translate(3.3, y + 2.85, 8.8);
+        pose.scale(1.0F, (float) (top - (y + 2.85)), 1.0F);
+        drawMesh(out, pose, "line", light);
+        pose.popPose();
+
+        pose.pushPose();
+        pose.translate(3.3, y, 8.8);
+        pose.mulPose(Axis.YP.rotationDegrees(90));
+        drawMesh(out, pose, "anchor", light);
+        pose.popPose();
     }
 
     private Rig update(SamuraiShip ship) {
@@ -103,6 +140,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         if (rig.time == Integer.MIN_VALUE) {
             rig.time = ship.tickCount - 40;          // empieza ya inflada
             rig.furl = ship.sailsOpen() ? 0 : 1;
+            rig.drop = rig.lastDrop = ship.anchored() ? 1 : 0;
         }
         rig.time = Math.max(rig.time, ship.tickCount - 40);
 
@@ -114,6 +152,8 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
 
         while (rig.time < ship.tickCount) {
             rig.time++;
+            rig.lastDrop = rig.drop;
+            rig.drop = Mth.approach(rig.drop, ship.anchored() ? 1 : 0, 0.025F);
             rig.furl = Mth.approach(rig.furl, ship.sailsOpen() ? 0 : 1, 0.04F);
             float breeze = 0.0075F + 0.002F * Mth.sin(rig.time * 0.013F);
             for (int n = 0; n < rig.cloths.length; n++) {

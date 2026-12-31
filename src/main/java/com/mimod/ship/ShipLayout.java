@@ -36,21 +36,34 @@ public final class ShipLayout {
 
     /** Cosas de la cubierta que se usan con clic derecho. */
     public enum Station {
-        HELM(0, -8.6, 1.9), CHEST_LEFT(-2.3, -1.5, 1.1), CHEST_RIGHT(2.3, -1.5, 1.1),
-        CRAFT(-2.5, 3.0, 1.2), COOK(2.5, 3.0, 1.5), REST(0, -10.6, 0.6),
-        ANCHOR(0, 10.0, 1.1), SAILS(1.3, 1.0, 1.1), FISH(-2.3, 5.5, 1.2);
+        // x, z, medio ancho, medio largo, desde, hasta, es un mueble solido
+        HELM(0, -8.6, 0.75, 0.75, 0, 1.9, false),
+        CHEST_LEFT(-2.55, -1.5, 0.42, 1.15, 0, 0.88, true),
+        CHEST_RIGHT(2.55, -1.5, 0.42, 1.15, 0, 0.88, true),
+        CRAFT(-2.55, 3.0, 0.62, 1.12, 0.98, 1.3, false),
+        DRAWERS(-2.55, 3.0, 0.55, 1.05, 0, 0.98, true),
+        COOK(2.55, 3.0, 0.75, 0.95, 0, 1.85, true),
+        REST(0, -10.6, 0.75, 0.9, 0, 0.6, false),
+        ANCHOR(0, 10.0, 0.75, 0.75, 0, 1.1, false),
+        SAILS(1.3, 1.0, 0.6, 0.6, 0, 1.1, false),
+        FISH(-2.3, 5.5, 0.6, 0.6, 0, 1.2, true);
 
-        public final double x, z, height;
+        public final double x, z, halfX, halfZ, from, to;
+        public final boolean solid;
 
-        Station(double x, double z, double height) {
+        Station(double x, double z, double halfX, double halfZ, double from, double to, boolean solid) {
             this.x = x;
             this.z = z;
-            this.height = height;
+            this.halfX = halfX;
+            this.halfZ = halfZ;
+            this.from = from;
+            this.to = to;
+            this.solid = solid;
         }
 
         public AABB box() {
             double y = deck(z);
-            return new AABB(x - 0.75, y, z - 0.75, x + 0.75, y + height, z + 0.75);
+            return new AABB(x - halfX, y + from, z - halfZ, x + halfX, y + to, z + halfZ);
         }
 
         public Vec3 local() {
