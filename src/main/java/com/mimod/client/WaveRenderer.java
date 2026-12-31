@@ -1,6 +1,8 @@
 package com.mimod.client;
 
 import com.mimod.Waves;
+import com.mimod.ship.SamuraiShip;
+import com.mimod.ship.ShipLayout;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -59,6 +61,18 @@ public final class WaveRenderer {
         }
     }
 
+    private static java.util.List<SamuraiShip> ships = java.util.List.of();
+
+    /** Dentro de un barco no hay olas: taparian el piso de la bodega. */
+    private static boolean inShip(double x, double z) {
+        for (SamuraiShip ship : ships) {
+            Vec3 p = ship.toLocal(new Vec3(x, ship.getY(), z));
+            if (p.z > ShipLayout.STERN - 0.8 && p.z < ShipLayout.BOW + 0.8
+                    && Math.abs(p.x) < ShipLayout.halfWidth(p.z) + 0.8) return true;
+        }
+        return false;
+    }
+
     private static boolean open(int i, int j) {
         return i >= 0 && j >= 0 && i < SIZE && j < SIZE && open[i][j];
     }
@@ -67,6 +81,7 @@ public final class WaveRenderer {
     private static double rise(int i, int j, Vec3 camera, double time, float strength) {
         if (!open(i, j) || !open(i - 1, j) || !open(i, j - 1) || !open(i - 1, j - 1)) return 0;
         double x = originX + i, z = originZ + j;
+        if (inShip(x, z)) return 0;
         double fade = Math.max(0, Math.min(1, (R - 2 - Math.hypot(x - camera.x, z - camera.z)) / 10));
         return Waves.shape(x, z, time) * HEIGHT * strength * fade;
     }
@@ -82,6 +97,8 @@ public final class WaveRenderer {
         if (camera.y < sea + 1 || camera.y > sea + 48) return;
 
         scan(level, (int) Math.floor(camera.x), (int) Math.floor(camera.z), sea);
+        ships = level.getEntitiesOfClass(SamuraiShip.class,
+                new net.minecraft.world.phys.AABB(camera, camera).inflate(48));
         double time = level.getGameTime() + event.getPartialTick();
         float strength = Waves.strength(level);
         double surface = sea + 8.0 / 9.0 + 0.012;

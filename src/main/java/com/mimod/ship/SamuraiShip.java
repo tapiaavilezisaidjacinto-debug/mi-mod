@@ -71,6 +71,7 @@ public class SamuraiShip extends Entity {
         blocksBuilding = true;
         if (!level.isClientSide) {
             defaults();
+            holdDefaults();
             syncLayout();
         }
     }
@@ -87,11 +88,25 @@ public class SamuraiShip extends Entity {
 
     private void defaults() {
         modules.clear();
-        add(new ShipModule(0, Furniture.CHEST, -2.55F, -1.5F, 1));
-        add(new ShipModule(1, Furniture.CHEST, 2.55F, -1.5F, 3));
-        add(new ShipModule(2, Furniture.WORKBENCH, -2.55F, 3.0F, 1));
-        add(new ShipModule(3, Furniture.OVEN, 2.55F, 3.0F, 3));
-        add(new ShipModule(4, Furniture.FISHER, -2.6F, 5.5F, 3));
+        add(new ShipModule(0, Furniture.CHEST, -2.55F, -1.5F, 1, 0));
+        add(new ShipModule(1, Furniture.CHEST, 2.55F, -1.5F, 3, 0));
+        add(new ShipModule(2, Furniture.WORKBENCH, -2.55F, 3.0F, 1, 0));
+        add(new ShipModule(3, Furniture.OVEN, 2.55F, 3.0F, 3, 0));
+        add(new ShipModule(4, Furniture.FISHER, -2.6F, 5.5F, 3, 0));
+    }
+
+    /** Los muebles con los que empieza la bodega. */
+    private void holdDefaults() {
+        float[][] list = {
+                // tipo, x, z, giro, nivel
+                {0, -3.1F, 0.3F, 1, 1}, {0, -3.1F, 2.65F, 1, 1}, {0, -2.5F, 4.95F, 1, 1},
+                {0, -3.1F, 2.65F, 1, 2}, {0, -2.5F, 4.95F, 1, 2},
+                {1, 2.9F, -0.6F, 3, 1}, {2, 2.7F, 2.8F, 3, 1}};
+        for (float[] d : list) {
+            int id = 0;
+            while (module(id) != null) id++;
+            add(new ShipModule(id, Furniture.values()[(int) d[0]], d[1], d[2], (int) d[3], (int) d[4]));
+        }
     }
 
     private void add(ShipModule module) {
@@ -281,7 +296,7 @@ public class SamuraiShip extends Entity {
         for (double lz = ShipLayout.STERN; lz <= ShipLayout.BOW; lz += 2.9) {
             for (int s = -1; s <= 1; s += 2) {
                 Vec3 p = new Vec3(s * ShipLayout.halfWidth(lz) * 0.85, 0, lz).yRot((float) -Math.toRadians(yaw));
-                pos.set(x + p.x, getY() + 1.4, z + p.z);
+                pos.set(x + p.x, getY() + 0.5, z + p.z);
                 if (!level().getBlockState(pos).getCollisionShape(level(), pos).isEmpty()) return true;
             }
         }
@@ -337,24 +352,39 @@ public class SamuraiShip extends Entity {
 
         Vec3 p = toLocal(entity.position());
         if (p.z < ShipLayout.STERN - 0.3 || p.z > ShipLayout.BOW) return;
-        double deck = ShipLayout.deck(p.z) + sway(p.x, p.z), half = ShipLayout.halfWidth(p.z) - 0.25;
         boolean aboard = before != null;
-        double x = p.x, y = p.y, z = p.z;
-
-        if (Math.abs(x) > half) {
-            if (aboard && y < deck + 1.0 && y > deck - 0.7) x = Math.signum(x) * half;   // barandal
-            else return;
-        }
-        if (y < deck - 1.1) {
-            // contra el casco desde el agua: empujar hacia fuera
-            if (y > 0.3) {
-                x = (x >= 0 ? 1 : -1) * (ShipLayout.halfWidth(p.z) + 0.3);
-                entity.setPos(toWorld(new Vec3(x, y, z)));
-            }
-            return;
-        }
+        double x = p.x, z = p.z, sway = sway(x, z), y = p.y - sway;   // y sin contar el balanceo
+        double deck = ShipLayout.deck(z), half = ShipLayout.halfWidth(z) - 0.25;
         if (y > deck + 8) return;
 
+        boolean stairs = ShipLayout.onStairs(x, z), hatch = ShipLayout.overHatch(x, z);
+        boolean inHold = z > ShipLayout.HOLD_STERN - 0.2 && z < ShipLayout.HOLD_BOW + 0.2;
+        // caer desde arriba nunca atraviesa la cubierta
+        boolean fromAbove = !aboard && !hatch && entity.yOld - getY() - sway >= deck - 0.05;
+        boolean below = inHold && !fromAbove && y < deck - 0.6
+                && Math.abs(x) < ShipLayout.holdHalf(z) + (aboard ? 0.6 : -0.3)
+                && y >= ShipLayout.HOLD_FLOOR - (aboard ? 0.8 : 0.1);
+
+        if (below) {
+            double wall = ShipLayout.holdHalf(z) - 0.3;
+            x = Math.max(-wall, Math.min(wall, x));
+            z = Math.max(ShipLayout.HOLD_STERN + 0.3, Math.min(ShipLayout.HOLD_BOW - 0.3, z));
+        } else {
+            if (Math.abs(x) > half) {
+                if (aboard && y < deck + 1.0 && y > deck - 0.7) x = Math.signum(x) * half;   // barandal
+                else return;
+            }
+            if (y < deck - 1.1 && !stairs && !fromAbove) {
+                // contra el casco desde el agua: empujar hacia fuera
+                if (p.y > 0.3) {
+                    x = (x >= 0 ? 1 : -1) * (ShipLayout.halfWidth(p.z) + 0.3);
+                    entity.setPos(toWorld(new Vec3(x, p.y, z)));
+                }
+                return;
+            }
+        }
+
+        // muebles y cosas fijas: no se atraviesan
         for (double mast : ShipLayout.MASTS) {
             double dz = z - mast, d = Math.sqrt(x * x + dz * dz);
             if (d < 0.75 && d > 0.001) {
@@ -362,32 +392,52 @@ public class SamuraiShip extends Entity {
                 z = mast + dz / d * 0.75;
             }
         }
-        // muebles: no se atraviesan
         for (ShipModule m : modules()) {
             double[] out = pushOut(x, y, z, m.box());
             x = out[0];
             z = out[1];
         }
-        for (ShipLayout.Station s : new ShipLayout.Station[]{ShipLayout.Station.ANCHOR, ShipLayout.Station.SAILS}) {
+        for (ShipLayout.Station s : ShipLayout.Station.values()) {
+            if (s == ShipLayout.Station.HELM || s == ShipLayout.Station.REST) continue;
             double[] out = pushOut(x, y, z, s.box());
             x = out[0];
             z = out[1];
         }
+        for (double[] s : ShipLayout.HOLD_SOLIDS) {
+            double[] out = pushOut(x, y, z, new AABB(s[0], ShipLayout.HOLD_FLOOR, s[1], s[2], ShipLayout.HOLD_FLOOR + 1.0, s[3]));
+            x = out[0];
+            z = out[1];
+        }
+
+        // el piso mas alto que quede a un paso
+        double floor = below ? ShipLayout.HOLD_FLOOR : Double.NaN;
+        if (ShipLayout.onStairs(x, z)) {
+            double step = ShipLayout.stairY(z);
+            if (step <= y + 0.6) floor = Double.isNaN(floor) ? step : Math.max(floor, step);
+        }
+        double top = ShipLayout.deck(z);
+        if (!ShipLayout.overHatch(x, z) && (top <= y + 0.6 || fromAbove)) floor = Double.isNaN(floor) ? top : Math.max(floor, top);
+        if (Double.isNaN(floor)) floor = ShipLayout.onStairs(x, z) || below ? ShipLayout.HOLD_FLOOR : top;
+
         Vec3 motion = entity.getDeltaMovement();
-        double floor = ShipLayout.deck(z) + sway(x, z);
-        // si ya estaba a bordo, sigue pegado a la cubierta cuando esta baja
+        if (below && !ShipLayout.overHatch(x, z) && motion.y > 0 && y + 1.8 > top - 0.1) {   // techo
+            y = Math.max(floor, top - 1.9);
+            motion = new Vec3(motion.x, 0, motion.z);
+            entity.setDeltaMovement(motion);
+        }
+        // si ya estaba a bordo, sigue pegado al piso cuando este baja
         if (motion.y <= 0 && (y <= floor + 0.02 || (aboard && y - floor < 0.3))) {
             y = floor;
             entity.setDeltaMovement(motion.x, 0, motion.z);
             entity.setOnGround(true);
             entity.fallDistance = 0;
         }
-        entity.setPos(toWorld(new Vec3(x, y, z)));
+        entity.setPos(toWorld(new Vec3(x, y + sway(x, z), z)));
         cargo.put(entity, new double[]{getX(), getY(), getZ(), getYRot()});
     }
 
     private static double[] pushOut(double x, double y, double z, AABB box) {
-        if (y >= box.maxY + 0.35) return new double[]{x, z};
+        if (y >= box.maxY + 0.35 || y + 1.8 <= box.minY) return new double[]{x, z};
         double cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
         double inX = (box.maxX - box.minX) / 2 + 0.3 - Math.abs(x - cx);
         double inZ = (box.maxZ - box.minZ) / 2 + 0.3 - Math.abs(z - cz);
@@ -401,7 +451,7 @@ public class SamuraiShip extends Entity {
         Vec3 p = toLocal(player.position());
         boolean on = p.z > ShipLayout.STERN - 1 && p.z < ShipLayout.BOW
                 && Math.abs(p.x) < ShipLayout.halfWidth(p.z) + 0.3
-                && p.y > ShipLayout.deck(p.z) - 1.5 && p.y < ShipLayout.deck(p.z) + 4.5;
+                && p.y > 0.5 && p.y < ShipLayout.deck(p.z) + 4.5;
         if (on && !player.getAbilities().mayfly) {
             player.getAbilities().mayfly = true;
             player.getPersistentData().putBoolean(ShipEvents.ON_DECK, true);
@@ -459,7 +509,7 @@ public class SamuraiShip extends Entity {
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
         Vec3 p = toLocal(player.position());
-        if (p.y > ShipLayout.deck(p.z) - 1 && Math.abs(p.x) < ShipLayout.halfWidth(p.z)) return InteractionResult.PASS;
+        if (p.y > 1.0 && Math.abs(p.x) < ShipLayout.halfWidth(p.z)) return InteractionResult.PASS;   // ya esta a bordo
         if (!level().isClientSide) {
             Vec3 deck = toWorld(new Vec3(1.0, ShipLayout.deck(-3) + 0.1, -3));
             player.teleportTo(deck.x, deck.y, deck.z);
@@ -490,7 +540,7 @@ public class SamuraiShip extends Entity {
             case HELM -> {
                 if (player.startRiding(this)) say(player, "helm");
             }
-            case REST -> rest(player);
+            case REST, BUNK_LEFT, BUNK_RIGHT -> rest(player);
             case ANCHOR -> {
                 entityData.set(ANCHORED, !anchored());
                 chain(SoundEvents.CHAIN_PLACE, at);
@@ -544,10 +594,23 @@ public class SamuraiShip extends Entity {
         return player.getMainHandItem().is(KatanaMod.BLUEPRINT.get());
     }
 
-    public void move(ServerPlayer player, int id, float x, float z, int rot) {
+    private boolean carriesChest(ShipModule m) {
+        if (m.level != 1) return false;
+        for (ShipModule o : modules) {
+            if (o.level == 2 && Math.abs(o.x - m.x) < 0.05 && Math.abs(o.z - m.z) < 0.05) return true;
+        }
+        return false;
+    }
+
+    public void move(ServerPlayer player, int id, float x, float z, int rot, int level) {
         ShipModule m = module(id);
-        if (m == null || !editing(player) || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.deck(z), z))) > 144
-                || !ShipLayout.canPlace(modules, m.type, x, z, rot, id)) return;
+        if (m == null || !editing(player) || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.floor(level, z), z))) > 144
+                || !ShipLayout.canPlace(modules, m.type, x, z, rot, level, id)) return;
+        if (carriesChest(m)) {
+            say(player, "top_first");
+            return;
+        }
+        m.level = level;
         m.x = x;
         m.z = z;
         m.rot = rot & 3;
@@ -556,14 +619,14 @@ public class SamuraiShip extends Entity {
         syncLayout();
     }
 
-    public void place(ServerPlayer player, float x, float z, int rot) {
+    public void place(ServerPlayer player, float x, float z, int rot, int level) {
         ItemStack held = player.getMainHandItem();
         if (!(held.getItem() instanceof BlockItem item) || !(item.getBlock() instanceof FurnitureBlock block)) return;
-        if (modules.size() >= ShipLayout.MAX_MODULES || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.deck(z), z))) > 144
-                || !ShipLayout.canPlace(modules, block.type, x, z, rot, -1)) return;
+        if (modules.size() >= ShipLayout.MAX_MODULES || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.floor(level, z), z))) > 144
+                || !ShipLayout.canPlace(modules, block.type, x, z, rot, level, -1)) return;
         int id = 0;
         while (module(id) != null) id++;
-        ShipModule m = new ShipModule(id, block.type, x, z, rot);
+        ShipModule m = new ShipModule(id, block.type, x, z, rot, level);
         add(m);
         if (!player.getAbilities().instabuild) held.shrink(1);
         sound(SoundEvents.WOOD_PLACE, toWorld(m.toShip(Vec3.ZERO)));
@@ -577,6 +640,10 @@ public class SamuraiShip extends Entity {
             say(player, "not_empty");
             return;
         }
+        if (carriesChest(m)) {
+            say(player, "top_first");
+            return;
+        }
         modules.remove(m);
         if (!player.getAbilities().instabuild) {
             ItemStack stack = new ItemStack(KatanaMod.furnitureItem(m.type));
@@ -588,11 +655,18 @@ public class SamuraiShip extends Entity {
 
     // ---------- vida y guardado ----------
 
+    private boolean insideHold(Player player) {
+        Vec3 p = toLocal(player.position());
+        return p.z > ShipLayout.HOLD_STERN - 0.5 && p.z < ShipLayout.HOLD_BOW + 0.5
+                && Math.abs(p.x) < ShipLayout.holdHalf(p.z) + 0.3 && p.y > 0.6 && p.y < ShipLayout.deck(p.z) - 0.4;
+    }
+
     /** Solo se rompe golpeandolo agachado, para no perderlo sin querer. */
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (level().isClientSide || isRemoved()) return true;
         if (!(source.getEntity() instanceof Player player) || !player.isShiftKeyDown()) return false;
+        if (insideHold(player)) return false;      // desde la bodega no se rompe sin querer
         damage += amount * 10;
         if (player.getAbilities().instabuild || damage > 60) {
             for (ShipModule m : modules) Containers.dropContents(level(), blockPosition().above(3), m.storage);
@@ -637,6 +711,7 @@ public class SamuraiShip extends Entity {
             list.add(entry);
         }
         tag.put("modules", list);
+        tag.putBoolean("hold", true);
     }
 
     @Override
@@ -658,6 +733,7 @@ public class SamuraiShip extends Entity {
             modules.get(1).storage.load(tag.getList("right", 10));
             modules.get(2).storage.load(tag.getList("drawers", 10));
         }
+        if (!tag.getBoolean("hold")) holdDefaults();     // barcos sin bodega todavia
         syncLayout();
     }
 

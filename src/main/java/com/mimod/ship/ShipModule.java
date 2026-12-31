@@ -16,11 +16,13 @@ public class ShipModule {
     public final Furniture type;
     public float x, z;
     public int rot;                 // cuartos de vuelta
+    public int level;               // 0 cubierta, 1 bodega, 2 apilado en la bodega
     public final Storage storage;
     public final Fishing fishing = new Fishing();
     public int shownState, shownProgress;   // solo cliente
 
-    public ShipModule(int id, Furniture type, float x, float z, int rot) {
+    public ShipModule(int id, Furniture type, float x, float z, int rot, int level) {
+        this.level = level;
         this.id = id;
         this.type = type;
         this.x = x;
@@ -37,18 +39,18 @@ public class ShipModule {
         return (rot & 1) == 0 ? type.halfZ : type.halfX;
     }
 
-    public static AABB box(Furniture type, double x, double z, int rot) {
-        double y = ShipLayout.deck(z), hx = halfX(type, rot), hz = halfZ(type, rot);
+    public static AABB box(Furniture type, double x, double z, int rot, int level) {
+        double y = ShipLayout.floor(level, z), hx = halfX(type, rot), hz = halfZ(type, rot);
         return new AABB(x - hx, y, z - hz, x + hx, y + type.height, z + hz);
     }
 
     public AABB box() {
-        return box(type, x, z, rot);
+        return box(type, x, z, rot, level);
     }
 
     /** De coordenadas del mueble a coordenadas del barco. */
     public Vec3 toShip(Vec3 local) {
-        return local.yRot(rot * (float) (Math.PI / 2)).add(x, ShipLayout.deck(z), z);
+        return local.yRot(rot * (float) (Math.PI / 2)).add(x, ShipLayout.floor(level, z), z);
     }
 
     public CompoundTag write() {
@@ -58,6 +60,7 @@ public class ShipModule {
         tag.putFloat("x", x);
         tag.putFloat("z", z);
         tag.putInt("rot", rot);
+        tag.putInt("lv", level);
         return tag;
     }
 
@@ -66,6 +69,7 @@ public class ShipModule {
         for (Furniture f : Furniture.values()) {
             if (f.name().equals(tag.getString("type"))) type = f;
         }
-        return new ShipModule(tag.getInt("id"), type, tag.getFloat("x"), tag.getFloat("z"), tag.getInt("rot"));
+        return new ShipModule(tag.getInt("id"), type, tag.getFloat("x"), tag.getFloat("z"), tag.getInt("rot"),
+                Math.max(0, Math.min(2, tag.getInt("lv"))));
     }
 }

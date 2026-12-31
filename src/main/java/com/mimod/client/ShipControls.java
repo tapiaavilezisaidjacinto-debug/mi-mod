@@ -42,7 +42,17 @@ public final class ShipControls {
     record Target(SamuraiShip ship, ShipLayout.Station station, int module, int part, AABB box) {}
 
     /** Donde quedaria el mueble que se esta colocando. */
-    record Ghost(SamuraiShip ship, Furniture type, float x, float z, int rot, int moving, boolean valid) {}
+    record Ghost(SamuraiShip ship, Furniture type, float x, float z, int rot, int level, int moving, boolean valid) {
+        int packed() {
+            return rot | level << 2;
+        }
+    }
+
+    /** Si los ojos del jugador estan dentro de la bodega. */
+    private static boolean below(SamuraiShip ship, Vec3 eye) {
+        return Math.abs(eye.x) < ShipLayout.halfWidth(eye.z) && eye.z > ShipLayout.HOLD_STERN && eye.z < ShipLayout.HOLD_BOW
+                && eye.y - ship.sway(eye.x, eye.z) < ShipLayout.deck(eye.z) - 0.1;
+    }
 
     static Target highlighted;
     static Ghost ghost;
@@ -71,12 +81,14 @@ public final class ShipControls {
             Vec3 eye = ship.toLocal(player.getEyePosition());
             Vec3 look = ship.toLocal(player.getEyePosition().add(player.getLookAngle())).subtract(eye);
             java.util.List<Target> all = new java.util.ArrayList<>();
+            boolean below = below(ship, eye);       // solo lo de tu mismo piso
             if (!editing) {
                 for (ShipLayout.Station s : ShipLayout.Station.values()) {
-                    all.add(new Target(ship, s, -1, 0, s.box()));
+                    if (s.below == below) all.add(new Target(ship, s, -1, 0, s.box()));
                 }
             }
             for (ShipModule m : ship.modules()) {
+                if ((m.level > 0) != below) continue;
                 AABB box = m.box();
                 if (m.type == Furniture.WORKBENCH && !editing) {   // arriba fabrica, al frente guarda
                     all.add(new Target(ship, null, m.id, 1, new AABB(box.minX, box.maxY - 0.14, box.minZ, box.maxX, box.maxY + 0.18, box.maxZ)));
@@ -113,18 +125,30 @@ public final class ShipControls {
             if (onlyShip != 0 && ship.getId() != onlyShip) continue;
             Vec3 eye = ship.toLocal(player.getEyePosition());
             Vec3 look = ship.toLocal(player.getEyePosition().add(player.getLookAngle())).subtract(eye);
+            boolean below = below(ship, eye);
+            // el mueble te mira; la cana apunta hacia donde miras
+            double sign = type == Furniture.FISHER ? 1 : -1;
+            int rot = fixedRot != null ? fixedRot
+                    : ((int) Math.round(Math.atan2(sign * look.x, sign * look.z) / (Math.PI / 2)) + placeTurn) & 3;
+            if (below && type == Furniture.CHEST) {     // apuntando a un cofre: apilar encima
+                for (ShipModule m : ship.modules()) {
+                    if (m.level != 1 || m.type != Furniture.CHEST || m.id == moving
+                            || m.box().clip(eye, eye.add(look.scale(5))).isEmpty()) continue;
+                    if (ShipLayout.canPlace(ship.modules(), type, m.x, m.z, m.rot, 2, moving)) {
+                        return new Ghost(ship, type, m.x, m.z, m.rot, 2, moving, true);
+                    }
+                }
+            }
             if (look.y > -0.05) continue;
+            int level = below ? 1 : 0;
             for (double t = 0.5; t < 8; t += 0.05) {
                 Vec3 p = eye.add(look.scale(t));
-                if (p.z < ShipLayout.STERN || p.z > ShipLayout.BOW || p.y > ShipLayout.deck(p.z) + ship.sway(p.x, p.z)) continue;
+                if (p.z < ShipLayout.STERN || p.z > ShipLayout.BOW
+                        || p.y > ShipLayout.floor(level, p.z) + ship.sway(p.x, p.z)) continue;
                 if (Math.abs(p.x) > ShipLayout.halfWidth(p.z)) break;
                 float x = Math.round(p.x * 4) / 4.0F, z = Math.round(p.z * 4) / 4.0F;
-                // el mueble te mira; la cana apunta hacia donde miras
-                double sign = type == Furniture.FISHER ? 1 : -1;
-                int rot = fixedRot != null ? fixedRot
-                        : ((int) Math.round(Math.atan2(sign * look.x, sign * look.z) / (Math.PI / 2)) + placeTurn) & 3;
-                boolean valid = ShipLayout.canPlace(ship.modules(), type, x, z, rot, moving);
-                return new Ghost(ship, type, x, z, rot, moving, valid);
+                boolean valid = ShipLayout.canPlace(ship.modules(), type, x, z, rot, level, moving);
+                return new Ghost(ship, type, x, z, rot, level, moving, valid);
             }
         }
         return null;
@@ -169,8 +193,8 @@ public final class ShipControls {
             ShipModule m = highlighted.ship().module(highlighted.module());
             if (m == null) return;
             int rot = (m.rot + 1) & 3;
-            if (ShipLayout.canPlace(highlighted.ship().modules(), m.type, m.x, m.z, rot, m.id)) {
-                send(highlighted.ship(), ShipNetwork.MOVE, m.id, m.x, m.z, rot);
+            if (ShipLayout.canPlace(highlighted.ship().modules(), m.type, m.x, m.z, rot, m.level, m.id)) {
+                send(highlighted.ship(), ShipNetwork.MOVE, m.id, m.x, m.z, rot | m.level << 2);
             } else {
                 message("editor.mi_mod.no_turn");
             }
@@ -198,11 +222,11 @@ public final class ShipControls {
         event.setSwingHand(main);
         if (!main) return;
         if (placing) {
-            if (ghost.valid()) send(ghost.ship(), ShipNetwork.PLACE, 0, ghost.x(), ghost.z(), ghost.rot());
+            if (ghost.valid()) send(ghost.ship(), ShipNetwork.PLACE, 0, ghost.x(), ghost.z(), ghost.packed());
             else message("editor.mi_mod.no_room");
         } else if (editing && carried >= 0) {
             if (ghost != null && ghost.valid()) {
-                send(ghost.ship(), ShipNetwork.MOVE, carried, ghost.x(), ghost.z(), ghost.rot());
+                send(ghost.ship(), ShipNetwork.MOVE, carried, ghost.x(), ghost.z(), ghost.packed());
                 carried = -1;
             } else {
                 message("editor.mi_mod.no_room");
@@ -269,7 +293,7 @@ public final class ShipControls {
             Target t = highlighted;
             String name;
             if (t.station() != null) {
-                name = t.station().name().toLowerCase(Locale.ROOT);
+                name = t.station().below ? "bunk" : t.station().name().toLowerCase(Locale.ROOT);
             } else {
                 ShipModule m = t.ship().module(t.module());
                 if (m == null || m.shownState != 0) return;       // pescando: no tapar sus avisos

@@ -56,5 +56,7 @@
  "fishing.mi_mod.escaped": "Tardaste mucho y el pez escapó",
  "fishing.mi_mod.caught": "¡Atrapaste: %s!",
  "key.mi_mod.rotate": "Girar mueble",
- "editor.mi_mod.no_turn": "No hay espacio para girarlo ahí: muévelo un poco"
+ "editor.mi_mod.no_turn": "No hay espacio para girarlo ahí: muévelo un poco",
+ "station.mi_mod.bunk": "Cama — clic derecho para descansar",
+ "entity.mi_mod.samurai_ship.top_first": "Primero quita el cofre de encima"
 }
