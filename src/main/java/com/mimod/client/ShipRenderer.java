@@ -50,7 +50,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
 
     public ShipRenderer(EntityRendererProvider.Context context) {
         super(context);
-        this.shadowRadius = 2.0F;
+        this.shadowRadius = 0.0F;
     }
 
     @Override
@@ -81,11 +81,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
                        MultiBufferSource buffers, int light) {
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-yaw));
-        // balanceo suave con el mar
-        float t = ship.tickCount + partialTick;
-        pose.mulPose(Axis.ZP.rotationDegrees(Mth.sin(t * 0.045F) * 1.3F));
-        pose.mulPose(Axis.XP.rotationDegrees(Mth.sin(t * 0.031F) * 0.8F));
-
+        pose.scale(com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE);
         Matrix4f matrix = pose.last().pose();
         Matrix3f normal = pose.last().normal();
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
@@ -113,7 +109,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         // movimiento del barco respecto a su proa, y cuanto esta girando
         float radians = ship.getYRot() * Mth.DEG_TO_RAD;
         double dx = ship.getX() - ship.xOld, dz = ship.getZ() - ship.zOld;
-        float speed = (float) (-Mth.sin(radians) * dx + Mth.cos(radians) * dz);
+        float speed = (float) (-Mth.sin(radians) * dx + Mth.cos(radians) * dz) / 2.0F;
         float turning = Mth.wrapDegrees(ship.getYRot() - ship.yRotO);
 
         while (rig.time < ship.tickCount) {

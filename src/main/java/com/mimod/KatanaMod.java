@@ -54,7 +54,7 @@ public class KatanaMod {
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MODID);
     public static final RegistryObject<EntityType<SamuraiShip>> SHIP = ENTITIES.register("samurai_ship",
             () -> EntityType.Builder.<SamuraiShip>of(SamuraiShip::new, MobCategory.MISC)
-                    .sized(3.4F, 1.2F).clientTrackingRange(10).build("samurai_ship"));
+                    .sized(7.0F, 2.9F).clientTrackingRange(12).updateInterval(2).build("samurai_ship"));
     public static final RegistryObject<Item> SHIP_ITEM = ITEMS.register("samurai_ship",
             () -> new ShipItem(new Item.Properties().stacksTo(1)));
 
@@ -82,6 +82,7 @@ public class KatanaMod {
         BLOCKS.register(bus);
         ITEMS.register(bus);
         BLOCK_ENTITIES.register(bus);
+        com.mimod.ship.ShipNetwork.register();
         TABS.register(bus);
         ENTITIES.register(bus);
     }
