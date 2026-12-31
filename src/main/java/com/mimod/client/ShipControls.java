@@ -1,12 +1,20 @@
 package com.mimod.client;
 
+import com.mimod.KatanaMod;
+import com.mimod.furniture.Furniture;
+import com.mimod.furniture.FurnitureBlock;
 import com.mimod.ship.SamuraiShip;
 import com.mimod.ship.ShipLayout;
+import com.mimod.ship.ShipModule;
 import com.mimod.ship.ShipNetwork;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -14,36 +22,69 @@ import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.lwjgl.glfw.GLFW;
 
-/** Detecta que estacion del barco estas mirando, muestra su nombre y la usa con clic derecho. */
+import java.util.Locale;
+
+/** Usar las cosas del barco, poner muebles y el modo editor (tecla C con el plano en la mano). */
 @Mod.EventBusSubscriber(modid = "mi_mod", value = Dist.CLIENT)
 public final class ShipControls {
     private ShipControls() {}
 
-    record Target(SamuraiShip ship, ShipLayout.Station station) {}
+    static final KeyMapping EDITOR = new KeyMapping("key.mi_mod.editor", InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_C, "key.categories.mi_mod");
 
-    /** Lo que se esta apuntando ahora; el renderizador le dibuja un contorno. */
+    /** Algo que se puede usar: una cosa fija (station) o un mueble (module). */
+    record Target(SamuraiShip ship, ShipLayout.Station station, int module, int part, AABB box) {}
+
+    /** Donde quedaria el mueble que se esta colocando. */
+    record Ghost(SamuraiShip ship, Furniture type, float x, float z, int rot, int moving, boolean valid) {}
+
     static Target highlighted;
+    static Ghost ghost;
+    static boolean editing;
+    private static int carried = -1, carriedShip, carriedRot;
     private static boolean jumpWasDown, sprintWasDown;
 
+    private static void message(String key, Object... args) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null) player.displayClientMessage(Component.translatable(key, args), true);
+    }
+
+    private static Iterable<SamuraiShip> ships(LocalPlayer player) {
+        return player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(24));
+    }
+
     /**
-     * Primero lo que toca el centro de la pantalla; si no toca nada, la estacion cercana
-     * que quede mas centrada, para no tener que apuntar con exactitud.
+     * Primero lo que toca el centro de la pantalla; si no toca nada, lo mas centrado
+     * de lo que este cerca, para no tener que apuntar con exactitud.
      */
     private static Target aimed() {
         LocalPlayer player = Minecraft.getInstance().player;
-        if (player == null || player.isPassenger() || player.isSpectator()) return null;
         Target best = null;
         double bestScore = Double.MAX_VALUE;
-        for (SamuraiShip ship : player.level().getEntitiesOfClass(SamuraiShip.class,
-                player.getBoundingBox().inflate(24))) {
+        for (SamuraiShip ship : ships(player)) {
             Vec3 eye = ship.toLocal(player.getEyePosition());
             Vec3 look = ship.toLocal(player.getEyePosition().add(player.getLookAngle())).subtract(eye);
-            Vec3 end = eye.add(look.scale(5.0));
-            for (ShipLayout.Station station : ShipLayout.Station.values()) {
-                AABB box = station.box().inflate(0.1);
+            java.util.List<Target> all = new java.util.ArrayList<>();
+            if (!editing) {
+                for (ShipLayout.Station s : ShipLayout.Station.values()) {
+                    all.add(new Target(ship, s, -1, 0, s.box()));
+                }
+            }
+            for (ShipModule m : ship.modules()) {
+                AABB box = m.box();
+                if (m.type == Furniture.WORKBENCH && !editing) {   // arriba fabrica, al frente guarda
+                    all.add(new Target(ship, null, m.id, 1, new AABB(box.minX, box.maxY - 0.14, box.minZ, box.maxX, box.maxY + 0.18, box.maxZ)));
+                    all.add(new Target(ship, null, m.id, 0, new AABB(box.minX, box.minY, box.minZ, box.maxX, box.maxY - 0.14, box.maxZ)));
+                } else {
+                    all.add(new Target(ship, null, m.id, 0, box));
+                }
+            }
+            for (Target target : all) {
+                AABB box = target.box().inflate(0.1);
                 double score = Double.MAX_VALUE;
-                var hit = box.clip(eye, end);
+                var hit = box.clip(eye, eye.add(look.scale(5.0)));
                 if (hit.isPresent()) {
                     score = hit.get().distanceTo(eye);
                 } else {
@@ -54,51 +95,167 @@ public final class ShipControls {
                 }
                 if (score < bestScore) {
                     bestScore = score;
-                    best = new Target(ship, station);
+                    best = target;
                 }
             }
         }
         return best;
     }
 
-    private static void send(SamuraiShip ship, ShipLayout.Station station) {
-        ShipNetwork.CHANNEL.sendToServer(new ShipNetwork.UseStation(ship.getId(), station.ordinal()));
+    /** Punto de la cubierta que estas mirando, redondeado a cuartos de bloque. */
+    private static Ghost ghostFor(Furniture type, Integer fixedRot, int moving, int onlyShip) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        for (SamuraiShip ship : ships(player)) {
+            if (onlyShip != 0 && ship.getId() != onlyShip) continue;
+            Vec3 eye = ship.toLocal(player.getEyePosition());
+            Vec3 look = ship.toLocal(player.getEyePosition().add(player.getLookAngle())).subtract(eye);
+            if (look.y > -0.05) continue;
+            for (double t = 0.5; t < 8; t += 0.05) {
+                Vec3 p = eye.add(look.scale(t));
+                if (p.z < ShipLayout.STERN || p.z > ShipLayout.BOW || p.y > ShipLayout.deck(p.z)) continue;
+                if (Math.abs(p.x) > ShipLayout.halfWidth(p.z)) break;
+                float x = Math.round(p.x * 4) / 4.0F, z = Math.round(p.z * 4) / 4.0F;
+                // el mueble te mira; la cana apunta hacia donde miras
+                double sign = type == Furniture.FISHER ? 1 : -1;
+                int rot = fixedRot != null ? fixedRot
+                        : (int) Math.round(Math.atan2(sign * look.x, sign * look.z) / (Math.PI / 2)) & 3;
+                boolean valid = ShipLayout.canPlace(ship.modules(), type, x, z, rot, moving);
+                return new Ghost(ship, type, x, z, rot, moving, valid);
+            }
+        }
+        return null;
+    }
+
+    private static Furniture heldFurniture(LocalPlayer player) {
+        ItemStack held = player.getMainHandItem();
+        return held.getItem() instanceof BlockItem item && item.getBlock() instanceof FurnitureBlock block
+                ? block.type : null;
+    }
+
+    private static void send(SamuraiShip ship, int kind, int id, float x, float z, int rot) {
+        ShipNetwork.CHANNEL.sendToServer(new ShipNetwork.Action(ship.getId(), kind, id, x, z, rot));
+    }
+
+    private static void refresh(LocalPlayer player) {
+        highlighted = null;
+        ghost = null;
+        if (player.isPassenger() || player.isSpectator()) return;
+        Furniture held = heldFurniture(player);
+        if (held != null) {
+            ghost = ghostFor(held, null, -1, 0);
+        } else if (editing && carried >= 0) {
+            if (player.level().getEntity(carriedShip) instanceof SamuraiShip ship && ship.module(carried) != null) {
+                ghost = ghostFor(ship.module(carried).type, carriedRot, carried, carriedShip);
+            } else {
+                carried = -1;
+            }
+        } else {
+            highlighted = aimed();
+        }
     }
 
     @SubscribeEvent
-    public static void onUse(InputEvent.InteractionKeyMappingTriggered event) {
+    public static void onClick(InputEvent.InteractionKeyMappingTriggered event) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || player.isPassenger()) return;
+        refresh(player);
+
+        if (event.isAttack() && editing) {          // en modo editor no se golpea: se gira
+            event.setCanceled(true);
+            event.setSwingHand(false);
+            if (carried >= 0) carriedRot = (carriedRot + 1) & 3;
+            return;
+        }
         if (!event.isUseItem()) return;
-        Target target = aimed();
-        if (target == null) return;
+        boolean main = event.getHand() == InteractionHand.MAIN_HAND;
+        boolean placing = heldFurniture(player) != null;
+        if (placing ? ghost == null : highlighted == null && !editing) return;   // fuera del barco: normal
+
         event.setCanceled(true);
-        event.setSwingHand(event.getHand() == InteractionHand.MAIN_HAND);
-        if (event.getHand() == InteractionHand.MAIN_HAND) send(target.ship(), target.station());
+        event.setSwingHand(main);
+        if (!main) return;
+        if (placing) {
+            if (ghost.valid()) send(ghost.ship(), ShipNetwork.PLACE, 0, ghost.x(), ghost.z(), ghost.rot());
+            else message("editor.mi_mod.no_room");
+        } else if (editing && carried >= 0) {
+            if (ghost != null && ghost.valid()) {
+                send(ghost.ship(), ShipNetwork.MOVE, carried, ghost.x(), ghost.z(), ghost.rot());
+                carried = -1;
+            } else {
+                message("editor.mi_mod.no_room");
+            }
+        } else if (highlighted != null) {
+            Target t = highlighted;
+            if (!editing) {
+                if (t.station() != null) send(t.ship(), ShipNetwork.STATION, t.station().ordinal(), 0, 0, 0);
+                else send(t.ship(), ShipNetwork.MODULE, t.module(), 0, 0, t.part());
+            } else if (player.isShiftKeyDown()) {
+                send(t.ship(), ShipNetwork.TAKE, t.module(), 0, 0, 0);
+            } else {
+                carried = t.module();
+                carriedShip = t.ship().getId();
+                carriedRot = t.ship().module(t.module()).rot;
+                message("editor.mi_mod.carrying");
+            }
+        }
     }
 
     @SubscribeEvent
     public static void onTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getInstance();
         if (event.phase != TickEvent.Phase.END) return;
-        if (mc.player == null) {
+        LocalPlayer player = mc.player;
+        if (player == null) {
             highlighted = null;
+            ghost = null;
+            editing = false;
+            carried = -1;
             return;
         }
         ShipCamera.tick(mc);
 
+        boolean plan = player.getMainHandItem().is(KatanaMod.BLUEPRINT.get());
+        while (EDITOR.consumeClick()) {
+            if (plan) {
+                editing = !editing;
+                carried = -1;
+                message(editing ? "editor.mi_mod.on" : "editor.mi_mod.off");
+            } else {
+                message("editor.mi_mod.need_plan");
+            }
+        }
+        if (editing && !plan) {
+            editing = false;
+            carried = -1;
+        }
+
         // manejando: Espacio echa o sube el ancla, Ctrl abre o recoge las velas
         boolean jump = mc.screen == null && mc.options.keyJump.isDown();
         boolean sprint = mc.screen == null && mc.options.keySprint.isDown();
-        if (mc.player.getVehicle() instanceof SamuraiShip ship) {
-            if (jump && !jumpWasDown) send(ship, ShipLayout.Station.ANCHOR);
-            if (sprint && !sprintWasDown) send(ship, ShipLayout.Station.SAILS);
+        if (player.getVehicle() instanceof SamuraiShip ship) {
+            if (jump && !jumpWasDown) send(ship, ShipNetwork.STATION, ShipLayout.Station.ANCHOR.ordinal(), 0, 0, 0);
+            if (sprint && !sprintWasDown) send(ship, ShipNetwork.STATION, ShipLayout.Station.SAILS.ordinal(), 0, 0, 0);
         }
         jumpWasDown = jump;
         sprintWasDown = sprint;
 
-        highlighted = mc.screen == null ? aimed() : null;
-        if (highlighted != null && mc.player.tickCount % 5 == 0) {
-            mc.player.displayClientMessage(Component.translatable(
-                    "station.mi_mod." + highlighted.station().name().toLowerCase(java.util.Locale.ROOT)), true);
+        refresh(player);
+        if (mc.screen == null && highlighted != null && !editing && player.tickCount % 5 == 0) {
+            Target t = highlighted;
+            String name;
+            if (t.station() != null) {
+                name = t.station().name().toLowerCase(Locale.ROOT);
+            } else {
+                ShipModule m = t.ship().module(t.module());
+                if (m == null || m.shownState != 0) return;       // pescando: no tapar sus avisos
+                name = switch (m.type) {
+                    case CHEST -> "chest";
+                    case WORKBENCH -> t.part() == 1 ? "craft" : "drawers";
+                    case OVEN -> "cook";
+                    case FISHER -> "fish";
+                };
+            }
+            message("station.mi_mod." + name);
         }
     }
 }

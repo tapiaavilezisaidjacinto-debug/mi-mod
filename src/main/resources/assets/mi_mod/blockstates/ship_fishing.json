@@ -1,0 +1,1 @@
+{"variants": {"facing=south": {"model": "mi_mod:block/ship_fishing"}, "facing=west": {"model": "mi_mod:block/ship_fishing", "y": 90}, "facing=north": {"model": "mi_mod:block/ship_fishing", "y": 180}, "facing=east": {"model": "mi_mod:block/ship_fishing", "y": 270}}}

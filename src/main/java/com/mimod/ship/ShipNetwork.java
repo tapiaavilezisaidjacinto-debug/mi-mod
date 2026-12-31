@@ -9,31 +9,46 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 import java.util.function.Supplier;
 
-/** Mensaje del cliente: "use esta estacion del barco". */
+/** Mensajes del cliente al barco. */
 public final class ShipNetwork {
     private ShipNetwork() {}
 
-    private static final String VERSION = "1";
+    public static final int STATION = 0, MODULE = 1, MOVE = 2, PLACE = 3, TAKE = 4;
+
+    private static final String VERSION = "2";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("mi_mod", "ship"), () -> VERSION, VERSION::equals, VERSION::equals);
 
-    public record UseStation(int ship, int station) {
-        static void write(UseStation m, FriendlyByteBuf buf) {
+    public record Action(int ship, int kind, int id, float x, float z, int rot) {
+        static void write(Action m, FriendlyByteBuf buf) {
             buf.writeVarInt(m.ship);
-            buf.writeVarInt(m.station);
+            buf.writeVarInt(m.kind);
+            buf.writeVarInt(m.id);
+            buf.writeFloat(m.x);
+            buf.writeFloat(m.z);
+            buf.writeVarInt(m.rot);
         }
 
-        static UseStation read(FriendlyByteBuf buf) {
-            return new UseStation(buf.readVarInt(), buf.readVarInt());
+        static Action read(FriendlyByteBuf buf) {
+            return new Action(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                    buf.readFloat(), buf.readFloat(), buf.readVarInt());
         }
 
-        static void handle(UseStation m, Supplier<NetworkEvent.Context> context) {
+        static void handle(Action m, Supplier<NetworkEvent.Context> context) {
             context.get().enqueueWork(() -> {
                 ServerPlayer player = context.get().getSender();
-                ShipLayout.Station[] all = ShipLayout.Station.values();
-                if (player != null && m.station >= 0 && m.station < all.length
-                        && player.level().getEntity(m.ship) instanceof SamuraiShip ship) {
-                    ship.use(player, all[m.station]);
+                if (player == null || !Float.isFinite(m.x) || !Float.isFinite(m.z)
+                        || !(player.level().getEntity(m.ship) instanceof SamuraiShip ship)) return;
+                switch (m.kind) {
+                    case STATION -> {
+                        ShipLayout.Station[] all = ShipLayout.Station.values();
+                        if (m.id >= 0 && m.id < all.length) ship.use(player, all[m.id]);
+                    }
+                    case MODULE -> ship.useModule(player, m.id, m.rot);
+                    case MOVE -> ship.move(player, m.id, m.x, m.z, m.rot);
+                    case PLACE -> ship.place(player, m.x, m.z, m.rot & 3);
+                    case TAKE -> ship.take(player, m.id);
+                    default -> { }
                 }
             });
             context.get().setPacketHandled(true);
@@ -41,6 +56,6 @@ public final class ShipNetwork {
     }
 
     public static void register() {
-        CHANNEL.registerMessage(0, UseStation.class, UseStation::write, UseStation::read, UseStation::handle);
+        CHANNEL.registerMessage(0, Action.class, Action::write, Action::read, Action::handle);
     }
 }

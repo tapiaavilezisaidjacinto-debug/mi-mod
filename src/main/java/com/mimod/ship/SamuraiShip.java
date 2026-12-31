@@ -1,6 +1,14 @@
 package com.mimod.ship;
 
 import com.mimod.KatanaMod;
+import com.mimod.furniture.Cooking;
+import com.mimod.furniture.Fishing;
+import com.mimod.furniture.Furniture;
+import com.mimod.furniture.FurnitureBlock;
+import com.mimod.furniture.Menus;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.item.BlockItem;
+import java.util.ArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -18,22 +26,13 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ChestMenu;
-import net.minecraft.world.inventory.ContainerLevelAccess;
-import net.minecraft.world.inventory.CraftingMenu;
-import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraft.world.item.crafting.SmeltingRecipe;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -42,7 +41,6 @@ import net.minecraftforge.network.NetworkHooks;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 /** Barco grande: flota, se navega desde el timon y se puede caminar por su cubierta. */
 public class SamuraiShip extends Entity {
@@ -51,17 +49,19 @@ public class SamuraiShip extends Entity {
     private static final EntityDataAccessor<Boolean> ANCHORED =
             SynchedEntityData.defineId(SamuraiShip.class, EntityDataSerializers.BOOLEAN);
 
-    public final SimpleContainer leftChest = new SimpleContainer(54);
-    public final SimpleContainer rightChest = new SimpleContainer(54);
-    public final SimpleContainer drawers = new SimpleContainer(18);
+    private static final EntityDataAccessor<Float> YAW =
+            SynchedEntityData.defineId(SamuraiShip.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<CompoundTag> LAYOUT =
+            SynchedEntityData.defineId(SamuraiShip.class, EntityDataSerializers.COMPOUND_TAG);
+
+    private final List<ShipModule> modules = new ArrayList<>();
+    private CompoundTag parsed;     // ultimo dibujo recibido (cliente)
 
     private double speed;
     private float turnSpeed;
     private float damage;
-    private int fishCooldown;
     private int lerpSteps;
     private double lerpX, lerpY, lerpZ;
-    private float lerpYaw;
 
     /** Posicion del barco la ultima vez que movimos a cada cosa de la cubierta. */
     private final Map<Entity, double[]> cargo = new HashMap<>();
@@ -69,12 +69,84 @@ public class SamuraiShip extends Entity {
     public SamuraiShip(EntityType<? extends SamuraiShip> type, Level level) {
         super(type, level);
         blocksBuilding = true;
+        if (!level.isClientSide) {
+            defaults();
+            syncLayout();
+        }
     }
 
     @Override
     protected void defineSynchedData() {
         entityData.define(SAILS, true);
         entityData.define(ANCHORED, false);
+        entityData.define(YAW, 0.0F);
+        entityData.define(LAYOUT, new CompoundTag());
+    }
+
+    // ---------- muebles ----------
+
+    private void defaults() {
+        modules.clear();
+        add(new ShipModule(0, Furniture.CHEST, -2.55F, -1.5F, 1));
+        add(new ShipModule(1, Furniture.CHEST, 2.55F, -1.5F, 3));
+        add(new ShipModule(2, Furniture.WORKBENCH, -2.55F, 3.0F, 1));
+        add(new ShipModule(3, Furniture.OVEN, 2.55F, 3.0F, 3));
+        add(new ShipModule(4, Furniture.FISHER, -2.6F, 5.5F, 3));
+    }
+
+    private void add(ShipModule module) {
+        module.storage.validWhen(player -> isAlive() && modules.contains(module)
+                && player.distanceToSqr(toWorld(module.toShip(Vec3.ZERO))) < 100);
+        modules.add(module);
+    }
+
+    /** Lista de muebles (en el cliente se reconstruye cuando llega un cambio). */
+    public List<ShipModule> modules() {
+        if (level().isClientSide && parsed != entityData.get(LAYOUT)) {
+            parsed = entityData.get(LAYOUT);
+            modules.clear();
+            ListTag list = parsed.getList("modules", 10);
+            for (int i = 0; i < list.size(); i++) {
+                ShipModule module = ShipModule.read(list.getCompound(i));
+                module.shownState = list.getCompound(i).getInt("fs");
+                module.shownProgress = list.getCompound(i).getInt("fp");
+                modules.add(module);
+            }
+        }
+        return modules;
+    }
+
+    public ShipModule module(int id) {
+        for (ShipModule m : modules()) {
+            if (m.id == id) return m;
+        }
+        return null;
+    }
+
+    private void syncLayout() {
+        ListTag list = new ListTag();
+        for (ShipModule m : modules) {
+            CompoundTag tag = m.write();
+            tag.putInt("fs", m.fishing.state());
+            tag.putInt("fp", m.fishing.progress());
+            list.add(tag);
+        }
+        CompoundTag tag = new CompoundTag();
+        tag.put("modules", list);
+        entityData.set(LAYOUT, tag);
+    }
+
+    /** Solo la distribucion (sin objetos), para que viaje con el barco guardado como item. */
+    public ListTag layout() {
+        ListTag list = new ListTag();
+        for (ShipModule m : modules) list.add(m.write());
+        return list;
+    }
+
+    public void applyLayout(ListTag list) {
+        modules.clear();
+        for (int i = 0; i < list.size(); i++) add(ShipModule.read(list.getCompound(i)));
+        syncLayout();
     }
 
     public boolean sailsOpen() {
@@ -101,40 +173,44 @@ public class SamuraiShip extends Entity {
     public void tick() {
         super.tick();
         if (damage > 0) damage -= 0.5F;
-        if (fishCooldown > 0) fishCooldown--;
 
-        if (isControlledByLocalInstance()) {
-            lerpSteps = 0;
-            sail();
+        if (level() instanceof ServerLevel server) {
+            sail();                                  // solo el servidor mueve el barco
+            entityData.set(YAW, getYRot());
+            fishing(server);
         } else if (lerpSteps > 0) {
-            double f = 1.0 / lerpSteps;
-            setYRot(getYRot() + net.minecraft.util.Mth.wrapDegrees(lerpYaw - getYRot()) * (float) f);
+            float f = 1.0F / lerpSteps;
+            setYRot(getYRot() + net.minecraft.util.Mth.wrapDegrees(entityData.get(YAW) - getYRot()) * f);
             setPos(getX() + (lerpX - getX()) * f, getY() + (lerpY - getY()) * f, getZ() + (lerpZ - getZ()) * f);
             lerpSteps--;
+        } else {
+            setYRot(entityData.get(YAW));
         }
         carry();
         if (level().isClientSide && tickCount % 7 == 0) {   // humo del horno
-            Vec3 top = toWorld(ShipLayout.Station.COOK.local().add(0, 1.95, 0));
-            level().addParticle(net.minecraft.core.particles.ParticleTypes.SMOKE, top.x, top.y, top.z, 0, 0.03, 0);
+            for (ShipModule m : modules()) {
+                if (m.type != Furniture.OVEN) continue;
+                Vec3 top = toWorld(m.toShip(new Vec3(0, 1.95, 0)));
+                level().addParticle(net.minecraft.core.particles.ParticleTypes.SMOKE, top.x, top.y, top.z, 0, 0.03, 0);
+            }
         }
     }
 
     private void sail() {
-        float forward = 0;
-        float side = 0;
-        if (getControllingPassenger() instanceof Player captain) {
-            forward = captain.zza;
-            side = captain.xxa;
-        }
-        Double surface = waterSurface(getX(), getZ());
+        LivingEntity captain = captain();
         double top = !sailsOpen() ? 0.22 : 0.45;
-        if (anchored() || surface == null) {
+        Double surface = waterSurface(getX(), getZ());
+        if (captain == null || anchored() || surface == null) {
+            // sin capitan o con el ancla echada: frena enseguida
             speed *= 0.8;
-            turnSpeed *= 0.7F;
+            turnSpeed *= 0.6F;
+            if (Math.abs(speed) < 0.01) speed = 0;
+            if (Math.abs(turnSpeed) < 0.05F) turnSpeed = 0;
         } else {
-            if (forward > 0) speed = Math.min(top, speed + 0.006);
-            else if (forward < 0) speed = Math.max(-0.12, speed - 0.008);
-            else speed *= 0.98;
+            if (captain.zza > 0.01F) speed = Math.min(top, speed + 0.006);
+            else if (captain.zza < -0.01F) speed = Math.max(-0.12, speed - 0.008);
+            else speed *= 0.97;
+            float side = captain.xxa > 0.01F ? 1 : captain.xxa < -0.01F ? -1 : 0;
             turnSpeed = turnSpeed * 0.9F - side * 0.18F;
         }
 
@@ -144,17 +220,31 @@ public class SamuraiShip extends Entity {
         if (blocked(x, z, yaw)) {
             speed = 0;
             turnSpeed = 0;
+            x = getX();
+            z = getZ();
         } else {
             setYRot(yaw);
         }
         double y = getY();
         if (surface == null) y -= 0.3;                        // fuera del agua: cae
         else y += Math.max(-0.2, Math.min(0.12, (surface - ShipLayout.DRAFT - y) * 0.15));
-
         if (surface == null && !level().noCollision(this, getBoundingBox().move(0, -0.3, 0))) y = getY();
-        boolean stop = speed == 0;
-        setDeltaMovement(stop ? 0 : x - getX(), y - getY(), stop ? 0 : z - getZ());
-        setPos(stop ? getX() : x, y, stop ? getZ() : z);
+        setPos(x, y, z);
+    }
+
+    private void fishing(ServerLevel server) {
+        for (ShipModule m : modules) {
+            if (m.type != Furniture.FISHER || m.fishing.state() == Fishing.IDLE) continue;
+            if (m.fishing.tick(server, toWorld(m.toShip(Vec3.ZERO)), lineInWater(m))) syncLayout();
+        }
+    }
+
+    /** La cana solo sirve si su punta sale por la borda y debajo hay agua. */
+    public boolean lineInWater(ShipModule m) {
+        Vec3 tip = m.toShip(ShipModule.ROD_TIP);
+        boolean outside = Math.abs(tip.x) > ShipLayout.halfWidth(tip.z) + 0.1
+                || tip.z < ShipLayout.STERN || tip.z > ShipLayout.BOW;
+        return outside && Fishing.waterUnder(level(), toWorld(tip)) != null;
     }
 
     /** El casco entero choca con la tierra, no solo el centro. */
@@ -187,8 +277,7 @@ public class SamuraiShip extends Entity {
         lerpX = x;
         lerpY = y;
         lerpZ = z;
-        lerpYaw = yaw;
-        lerpSteps = 6;
+        lerpSteps = 3;
     }
 
     // ---------- cubierta solida ----------
@@ -247,12 +336,15 @@ public class SamuraiShip extends Entity {
             }
         }
         // muebles: no se atraviesan
-        for (ShipLayout.Station s : ShipLayout.Station.values()) {
-            if (!s.solid || y >= ShipLayout.deck(s.z) + s.to - 0.1) continue;
-            double inX = s.halfX + 0.3 - Math.abs(x - s.x), inZ = s.halfZ + 0.3 - Math.abs(z - s.z);
-            if (inX <= 0 || inZ <= 0) continue;
-            if (inX < inZ) x += x >= s.x ? inX : -inX;
-            else z += z >= s.z ? inZ : -inZ;
+        for (ShipModule m : modules()) {
+            double[] out = pushOut(x, y, z, m.box());
+            x = out[0];
+            z = out[1];
+        }
+        for (ShipLayout.Station s : new ShipLayout.Station[]{ShipLayout.Station.ANCHOR, ShipLayout.Station.SAILS}) {
+            double[] out = pushOut(x, y, z, s.box());
+            x = out[0];
+            z = out[1];
         }
         Vec3 motion = entity.getDeltaMovement();
         double floor = ShipLayout.deck(z);
@@ -264,6 +356,16 @@ public class SamuraiShip extends Entity {
         }
         entity.setPos(toWorld(new Vec3(x, y, z)));
         cargo.put(entity, new double[]{getX(), getY(), getZ(), getYRot()});
+    }
+
+    private static double[] pushOut(double x, double y, double z, AABB box) {
+        if (y >= box.maxY - 0.1) return new double[]{x, z};
+        double cx = (box.minX + box.maxX) / 2, cz = (box.minZ + box.maxZ) / 2;
+        double inX = (box.maxX - box.minX) / 2 + 0.3 - Math.abs(x - cx);
+        double inZ = (box.maxZ - box.minZ) / 2 + 0.3 - Math.abs(z - cz);
+        if (inX <= 0 || inZ <= 0) return new double[]{x, z};
+        if (inX < inZ) return new double[]{x + (x >= cx ? inX : -inX), z};
+        return new double[]{x, z + (z >= cz ? inZ : -inZ)};
     }
 
     /** Evita que el servidor expulse por "volar" a quien esta de pie en cubierta. */
@@ -281,9 +383,21 @@ public class SamuraiShip extends Entity {
 
     // ---------- timon ----------
 
+    /** No se declara "conductor": asi el cliente no mueve el barco por su cuenta. */
+    public LivingEntity captain() {
+        return getFirstPassenger() instanceof LivingEntity living ? living : null;
+    }
+
     @Override
     public LivingEntity getControllingPassenger() {
-        return getFirstPassenger() instanceof LivingEntity living ? living : null;
+        return null;
+    }
+
+    @Override
+    protected void removePassenger(Entity passenger) {
+        super.removePassenger(passenger);
+        speed = 0;              // al soltar el timon el barco se detiene
+        turnSpeed = 0;
     }
 
     @Override
@@ -308,7 +422,7 @@ public class SamuraiShip extends Entity {
 
     @Override
     public Vec3 getDismountLocationForPassenger(LivingEntity passenger) {
-        return toWorld(new Vec3(1.0, ShipLayout.deck(-8.5) + 0.05, -8.5));
+        return toWorld(new Vec3(0, ShipLayout.deck(-9.5) + 0.1, -9.5));
     }
 
     // ---------- interaccion ----------
@@ -334,7 +448,11 @@ public class SamuraiShip extends Entity {
         level().playSound(null, at.x, at.y, at.z, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
     }
 
-    /** El jugador uso una estacion de la cubierta (lado servidor). */
+    private void chain(SoundEvent sound, Vec3 at) {
+        sound(sound, at);
+    }
+
+    /** El jugador uso una cosa fija de la cubierta (lado servidor). */
     public void use(ServerPlayer player, ShipLayout.Station station) {
         Vec3 at = toWorld(station.local()).add(0, 0.6, 0);
         boolean captain = player.getVehicle() == this
@@ -344,26 +462,10 @@ public class SamuraiShip extends Entity {
             case HELM -> {
                 if (player.startRiding(this)) say(player, "helm");
             }
-            case CHEST_LEFT -> openChest(player, leftChest, at);
-            case CHEST_RIGHT -> openChest(player, rightChest, at);
-            case DRAWERS -> {
-                sound(SoundEvents.BARREL_OPEN, at);
-                player.openMenu(new SimpleMenuProvider((id, inventory, p) ->
-                        new ChestMenu(MenuType.GENERIC_9x2, id, inventory, drawers, 2),
-                        Component.translatable("entity.mi_mod.samurai_ship.drawers")));
-            }
-            case CRAFT -> NetworkHooks.openScreen(player, new SimpleMenuProvider((id, inventory, p) ->
-                    new CraftingMenu(id, inventory, ContainerLevelAccess.create(level(), BlockPos.containing(at))) {
-                        @Override
-                        public boolean stillValid(Player who) {
-                            return isAlive() && who.distanceToSqr(at) < 64;
-                        }
-                    }, Component.translatable("container.crafting")));
-            case COOK -> cook(player, at);
             case REST -> rest(player);
             case ANCHOR -> {
                 entityData.set(ANCHORED, !anchored());
-                sound(SoundEvents.CHAIN_PLACE, at);
+                chain(SoundEvents.CHAIN_PLACE, at);
                 say(player, anchored() ? "anchor_down" : "anchor_up");
             }
             case SAILS -> {
@@ -371,32 +473,30 @@ public class SamuraiShip extends Entity {
                 sound(SoundEvents.ARMOR_EQUIP_LEATHER, at);
                 say(player, sailsOpen() ? "open" : "closed");
             }
-            case FISH -> fish(player, at);
         }
     }
 
-    private void openChest(ServerPlayer player, SimpleContainer chest, Vec3 at) {
-        sound(SoundEvents.CHEST_OPEN, at);
-        player.openMenu(new SimpleMenuProvider((id, inventory, p) -> ChestMenu.sixRows(id, inventory, chest),
-                Component.translatable("entity.mi_mod.samurai_ship.cargo")));
-    }
-
-    /** Cocina de una vez toda la comida cruda que llevas en la mano. */
-    private void cook(ServerPlayer player, Vec3 at) {
-        ItemStack held = player.getMainHandItem();
-        Optional<SmeltingRecipe> recipe = level().getRecipeManager()
-                .getRecipeFor(RecipeType.SMELTING, new SimpleContainer(held.copy()), level());
-        ItemStack result = recipe.map(r -> r.getResultItem(level().registryAccess())).orElse(ItemStack.EMPTY);
-        if (held.isEmpty() || result.isEmpty() || !result.isEdible()) {
-            say(player, "no_food");
-            return;
+    /** El jugador uso un mueble; part 1 = encima de la mesa. */
+    public void useModule(ServerPlayer player, int id, int part) {
+        ShipModule m = module(id);
+        if (m == null || player.isPassenger()) return;
+        Vec3 at = toWorld(m.toShip(new Vec3(0, 0.6, 0)));
+        if (player.distanceToSqr(at) > 64) return;
+        switch (m.type) {
+            case CHEST -> Menus.chest(player, m.storage);
+            case WORKBENCH -> {
+                if (part == 1) {
+                    Menus.crafting(player, BlockPos.containing(at),
+                            who -> isAlive() && who.distanceToSqr(toWorld(m.toShip(Vec3.ZERO))) < 100);
+                } else {
+                    Menus.drawers(player, m.storage);
+                }
+            }
+            case OVEN -> Cooking.cook(player);
+            case FISHER -> {
+                if (m.fishing.click(player, lineInWater(m))) syncLayout();
+            }
         }
-        int count = held.getCount();
-        held.shrink(count);
-        ItemStack cooked = result.copy();
-        cooked.setCount(count);
-        if (!player.getInventory().add(cooked)) player.drop(cooked, false);
-        sound(SoundEvents.FURNACE_FIRE_CRACKLE, at);
     }
 
     private void rest(ServerPlayer player) {
@@ -410,17 +510,52 @@ public class SamuraiShip extends Entity {
         }
     }
 
-    private void fish(ServerPlayer player, Vec3 at) {
-        if (fishCooldown > 0 || waterSurface(getX(), getZ()) == null) {
-            say(player, "no_fish");
+    // ---------- modo editor ----------
+
+    private static boolean editing(ServerPlayer player) {
+        return player.getMainHandItem().is(KatanaMod.BLUEPRINT.get());
+    }
+
+    public void move(ServerPlayer player, int id, float x, float z, int rot) {
+        ShipModule m = module(id);
+        if (m == null || !editing(player) || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.deck(z), z))) > 144
+                || !ShipLayout.canPlace(modules, m.type, x, z, rot, id)) return;
+        m.x = x;
+        m.z = z;
+        m.rot = rot & 3;
+        m.fishing.reset();          // al moverla se recoge el sedal
+        sound(SoundEvents.WOOD_PLACE, toWorld(m.toShip(Vec3.ZERO)));
+        syncLayout();
+    }
+
+    public void place(ServerPlayer player, float x, float z, int rot) {
+        ItemStack held = player.getMainHandItem();
+        if (!(held.getItem() instanceof BlockItem item) || !(item.getBlock() instanceof FurnitureBlock block)) return;
+        if (modules.size() >= ShipLayout.MAX_MODULES || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.deck(z), z))) > 144
+                || !ShipLayout.canPlace(modules, block.type, x, z, rot, -1)) return;
+        int id = 0;
+        while (module(id) != null) id++;
+        ShipModule m = new ShipModule(id, block.type, x, z, rot);
+        add(m);
+        if (!player.getAbilities().instabuild) held.shrink(1);
+        sound(SoundEvents.WOOD_PLACE, toWorld(m.toShip(Vec3.ZERO)));
+        syncLayout();
+    }
+
+    public void take(ServerPlayer player, int id) {
+        ShipModule m = module(id);
+        if (m == null || !editing(player) || player.distanceToSqr(toWorld(m.toShip(Vec3.ZERO))) > 144) return;
+        if (!m.storage.isEmpty()) {
+            say(player, "not_empty");
             return;
         }
-        fishCooldown = 400;
-        int roll = random.nextInt(100);
-        ItemStack catched = new ItemStack(roll < 55 ? Items.COD : roll < 85 ? Items.SALMON
-                : roll < 95 ? Items.TROPICAL_FISH : Items.NAUTILUS_SHELL, roll < 85 ? 2 + random.nextInt(4) : 1);
-        if (!player.getInventory().add(catched)) player.drop(catched, false);
-        sound(SoundEvents.FISHING_BOBBER_SPLASH, at);
+        modules.remove(m);
+        if (!player.getAbilities().instabuild) {
+            ItemStack stack = new ItemStack(KatanaMod.furnitureItem(m.type));
+            if (!player.getInventory().add(stack)) player.drop(stack, false);
+        }
+        sound(SoundEvents.WOOD_BREAK, toWorld(m.toShip(Vec3.ZERO)));
+        syncLayout();
     }
 
     // ---------- vida y guardado ----------
@@ -432,10 +567,12 @@ public class SamuraiShip extends Entity {
         if (!(source.getEntity() instanceof Player player) || !player.isShiftKeyDown()) return false;
         damage += amount * 10;
         if (player.getAbilities().instabuild || damage > 60) {
-            Containers.dropContents(level(), blockPosition().above(3), leftChest);
-            Containers.dropContents(level(), blockPosition().above(3), rightChest);
-            Containers.dropContents(level(), blockPosition().above(3), drawers);
-            if (!player.getAbilities().instabuild) spawnAtLocation(new ItemStack(KatanaMod.SHIP_ITEM.get()), 3);
+            for (ShipModule m : modules) Containers.dropContents(level(), blockPosition().above(3), m.storage);
+            if (!player.getAbilities().instabuild) {
+                ItemStack stack = new ItemStack(KatanaMod.SHIP_ITEM.get());
+                stack.getOrCreateTag().put("Layout", layout());
+                spawnAtLocation(stack, 3);
+            }
             discard();
         }
         return true;
@@ -465,39 +602,35 @@ public class SamuraiShip extends Entity {
     protected void addAdditionalSaveData(CompoundTag tag) {
         tag.putBoolean("sails", sailsOpen());
         tag.putBoolean("anchored", anchored());
-        tag.put("left", save(leftChest));
-        tag.put("right", save(rightChest));
-        tag.put("drawers", save(drawers));
+        ListTag list = new ListTag();
+        for (ShipModule m : modules) {
+            CompoundTag entry = m.write();
+            entry.put("items", m.storage.save());
+            list.add(entry);
+        }
+        tag.put("modules", list);
     }
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
         entityData.set(SAILS, !tag.contains("sails") || tag.getBoolean("sails"));
         entityData.set(ANCHORED, tag.getBoolean("anchored"));
-        load(leftChest, tag.getList("left", 10));
-        load(rightChest, tag.getList("right", 10));
-        load(drawers, tag.getList("drawers", 10));
-    }
-
-    /** Guarda cada objeto con su casilla, para que no se desordene al volver a entrar. */
-    private static ListTag save(SimpleContainer chest) {
-        ListTag list = new ListTag();
-        for (int i = 0; i < chest.getContainerSize(); i++) {
-            if (chest.getItem(i).isEmpty()) continue;
-            CompoundTag entry = chest.getItem(i).save(new CompoundTag());
-            entry.putByte("Slot", (byte) i);
-            list.add(entry);
+        entityData.set(YAW, getYRot());
+        if (tag.contains("modules")) {
+            modules.clear();
+            ListTag list = tag.getList("modules", 10);
+            for (int i = 0; i < list.size(); i++) {
+                ShipModule m = ShipModule.read(list.getCompound(i));
+                m.storage.load(list.getCompound(i).getList("items", 10));
+                add(m);
+            }
+        } else {                    // barcos de la version anterior
+            defaults();
+            modules.get(0).storage.load(tag.getList("left", 10));
+            modules.get(1).storage.load(tag.getList("right", 10));
+            modules.get(2).storage.load(tag.getList("drawers", 10));
         }
-        return list;
-    }
-
-    private static void load(SimpleContainer chest, ListTag list) {
-        chest.clearContent();
-        for (int i = 0; i < list.size(); i++) {
-            CompoundTag entry = list.getCompound(i);
-            int slot = entry.contains("Slot") ? entry.getByte("Slot") : i;
-            if (slot >= 0 && slot < chest.getContainerSize()) chest.setItem(slot, ItemStack.of(entry));
-        }
+        syncLayout();
     }
 
     @Override

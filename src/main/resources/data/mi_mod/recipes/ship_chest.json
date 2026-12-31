@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["PIP", "PCP", "PPP"], "key": {"P": {"item": "minecraft:dark_oak_planks"}, "I": {"item": "minecraft:iron_ingot"}, "C": {"item": "minecraft:chest"}}, "result": {"item": "mi_mod:ship_chest", "count": 1}}

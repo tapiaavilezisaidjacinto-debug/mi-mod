@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["SSS", "SFS", "SSS"], "key": {"S": {"item": "minecraft:cobblestone"}, "F": {"item": "minecraft:furnace"}}, "result": {"item": "mi_mod:ship_oven", "count": 1}}

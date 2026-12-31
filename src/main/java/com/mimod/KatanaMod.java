@@ -1,5 +1,8 @@
 package com.mimod;
 
+import com.mimod.furniture.Furniture;
+import com.mimod.furniture.FurnitureBlock;
+import com.mimod.furniture.FurnitureBlockEntity;
 import com.mimod.ship.SamuraiShip;
 import com.mimod.ship.ShipItem;
 import net.minecraft.core.registries.Registries;
@@ -50,6 +53,33 @@ public class KatanaMod {
             BLOCK_ENTITIES.register("katana_stand",
                     () -> BlockEntityType.Builder.of(KatanaStandBlockEntity::new, STAND.get()).build(null));
 
+    // muebles (se pueden poner en el mundo o en el barco)
+    public static final RegistryObject<Block> CHEST = furniture(Furniture.CHEST, SoundType.WOOD, 0);
+    public static final RegistryObject<Block> WORKBENCH = furniture(Furniture.WORKBENCH, SoundType.WOOD, 0);
+    public static final RegistryObject<Block> OVEN = furniture(Furniture.OVEN, SoundType.STONE, 7);
+    public static final RegistryObject<Block> FISHER = furniture(Furniture.FISHER, SoundType.WOOD, 0);
+    public static final RegistryObject<BlockEntityType<FurnitureBlockEntity>> FURNITURE_ENTITY =
+            BLOCK_ENTITIES.register("furniture", () -> BlockEntityType.Builder.of(FurnitureBlockEntity::new,
+                    CHEST.get(), WORKBENCH.get(), OVEN.get(), FISHER.get()).build(null));
+    public static final RegistryObject<Item> BLUEPRINT = ITEMS.register("blueprint",
+            () -> new Item(new Item.Properties().stacksTo(1)));
+
+    private static RegistryObject<Block> furniture(Furniture type, SoundType sound, int light) {
+        RegistryObject<Block> block = BLOCKS.register(type.id, () -> new FurnitureBlock(type,
+                BlockBehaviour.Properties.of().strength(2.0F).sound(sound).noOcclusion().lightLevel(state -> light)));
+        ITEMS.register(type.id, () -> new BlockItem(block.get(), new Item.Properties()));
+        return block;
+    }
+
+    public static Item furnitureItem(Furniture type) {
+        return switch (type) {
+            case CHEST -> CHEST.get().asItem();
+            case WORKBENCH -> WORKBENCH.get().asItem();
+            case OVEN -> OVEN.get().asItem();
+            case FISHER -> FISHER.get().asItem();
+        };
+    }
+
     public static final DeferredRegister<EntityType<?>> ENTITIES =
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MODID);
     public static final RegistryObject<EntityType<SamuraiShip>> SHIP = ENTITIES.register("samurai_ship",
@@ -66,6 +96,8 @@ public class KatanaMod {
                 output.accept(KATANA.get());
                 output.accept(STAND_ITEM.get());
                 output.accept(SHIP_ITEM.get());
+                output.accept(BLUEPRINT.get());
+                for (Furniture type : Furniture.values()) output.accept(furnitureItem(type));
                 output.accept(HELMET.get());
                 output.accept(CHESTPLATE.get());
                 output.accept(LEGGINGS.get());

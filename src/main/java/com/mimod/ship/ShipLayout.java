@@ -3,6 +3,9 @@ package com.mimod.ship;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import com.mimod.furniture.Furniture;
+import java.util.List;
+
 /** Medidas del barco en bloques. x: costado, y: altura sobre el fondo, z: hacia la proa. */
 public final class ShipLayout {
     private ShipLayout() {}
@@ -34,40 +37,54 @@ public final class ShipLayout {
         return table(BEAM_Z, BEAM_X, z);
     }
 
-    /** Cosas de la cubierta que se usan con clic derecho. */
+    /** Cosas fijas de la cubierta. */
     public enum Station {
-        // x, z, medio ancho, medio largo, desde, hasta, es un mueble solido
-        HELM(0, -8.6, 0.75, 0.75, 0, 1.9, false),
-        CHEST_LEFT(-2.55, -1.5, 0.42, 1.15, 0, 0.88, true),
-        CHEST_RIGHT(2.55, -1.5, 0.42, 1.15, 0, 0.88, true),
-        CRAFT(-2.55, 3.0, 0.62, 1.12, 0.98, 1.3, false),
-        DRAWERS(-2.55, 3.0, 0.55, 1.05, 0, 0.98, true),
-        COOK(2.55, 3.0, 0.75, 0.95, 0, 1.85, true),
-        REST(0, -10.6, 0.75, 0.9, 0, 0.6, false),
-        ANCHOR(0, 10.0, 0.85, 0.85, 0, 1.2, true),
-        SAILS(1.7, 1.0, 0.8, 0.8, 0, 1.2, true),
-        FISH(-2.6, 5.5, 0.6, 0.6, 0, 1.4, true);
+        HELM(0, -8.6, 0.8, 0.8, 2.1),
+        REST(0, -10.6, 0.75, 0.9, 0.6),
+        ANCHOR(0, 10.0, 0.85, 0.85, 1.2),
+        SAILS(1.7, 1.0, 0.8, 0.8, 1.2);
 
-        public final double x, z, halfX, halfZ, from, to;
-        public final boolean solid;
+        public final double x, z, halfX, halfZ, height;
 
-        Station(double x, double z, double halfX, double halfZ, double from, double to, boolean solid) {
+        Station(double x, double z, double halfX, double halfZ, double height) {
             this.x = x;
             this.z = z;
             this.halfX = halfX;
             this.halfZ = halfZ;
-            this.from = from;
-            this.to = to;
-            this.solid = solid;
+            this.height = height;
         }
 
         public AABB box() {
             double y = deck(z);
-            return new AABB(x - halfX, y + from, z - halfZ, x + halfX, y + to, z + halfZ);
+            return new AABB(x - halfX, y, z - halfZ, x + halfX, y + height, z + halfZ);
         }
 
         public Vec3 local() {
             return new Vec3(x, deck(z), z);
         }
+    }
+
+    public static final int MAX_MODULES = 16;
+
+    /** Si un mueble cabe ahi: dentro de la cubierta y sin chocar con nada. */
+    public static boolean canPlace(List<ShipModule> modules, Furniture type, double x, double z, int rot, int ignore) {
+        double hx = ShipModule.halfX(type, rot), hz = ShipModule.halfZ(type, rot);
+        if (z - hz < STERN + 0.2 || z + hz > BOW - 0.6) return false;
+        if (Math.abs(x) + hx > Math.min(halfWidth(z - hz), halfWidth(z + hz)) - 0.1) return false;
+        AABB box = new AABB(x - hx, 0, z - hz, x + hx, 1, z + hz);
+        for (ShipModule m : modules) {
+            if (m.id != ignore && box.intersects(flat(m.box()))) return false;
+        }
+        for (Station s : Station.values()) {
+            if (box.intersects(flat(s.box()))) return false;
+        }
+        for (double mast : MASTS) {
+            if (box.intersects(new AABB(-0.55, 0, mast - 0.55, 0.55, 1, mast + 0.55))) return false;
+        }
+        return true;
+    }
+
+    private static AABB flat(AABB b) {
+        return new AABB(b.minX, 0, b.minZ, b.maxX, 1, b.maxZ);
     }
 }

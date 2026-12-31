@@ -44,6 +44,7 @@ public class ShipItem extends Item {
         ship.moveTo(hit.getLocation().x + side.x * 2, pos.getY() + 0.9 - ShipLayout.DRAFT,
                 hit.getLocation().z + side.z * 2, player.getYRot() + 90, 0);
         if (!level.isClientSide) {
+            if (stack.hasTag() && stack.getTag().contains("Layout")) ship.applyLayout(stack.getTag().getList("Layout", 10));
             level.addFreshEntity(ship);
             if (!player.getAbilities().instabuild) stack.shrink(1);
         }

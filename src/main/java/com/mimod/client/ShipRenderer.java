@@ -15,8 +15,6 @@ import net.minecraft.util.Mth;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 
-import java.io.BufferedReader;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +23,6 @@ import java.util.WeakHashMap;
 /** Dibuja el casco (malla propia) y las velas y banderas simuladas. */
 public class ShipRenderer extends EntityRenderer<SamuraiShip> {
     private static final ResourceLocation TEXTURE = new ResourceLocation("mi_mod", "textures/entity/samurai_ship.png");
-    private static final ResourceLocation PROPS = new ResourceLocation("mi_mod", "textures/entity/ship_props.png");
 
     // zonas de la textura (pixeles de 1024): x, y, ancho, alto
     private static final float[] SAIL = {0, 512, 384, 512};
@@ -46,10 +43,11 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         float drop, lastDrop;   // cuanto ha bajado el ancla (0 a 1)
         float winch, lastWinch, sailWinch, lastSailWinch;   // giro de los cabrestantes
         float depth = -6;       // altura a la que llega el ancla abajo
+        float wheel, lastWheel;
+        final Map<Integer, FishingLine> lines = new java.util.HashMap<>();
     }
 
     private final Map<SamuraiShip, Rig> rigs = new WeakHashMap<>();
-    private final Map<String, List<float[]>> meshes = new java.util.HashMap<>();
 
     public ShipRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -59,34 +57,6 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
     @Override
     public ResourceLocation getTextureLocation(SamuraiShip ship) {
         return TEXTURE;
-    }
-
-    /** Lee una malla (x y z u v nx ny nz por vertice) una sola vez. */
-    private List<float[]> mesh(String name) {
-        return meshes.computeIfAbsent(name, n -> {
-            List<float[]> list = new ArrayList<>();
-            ResourceLocation file = new ResourceLocation("mi_mod", "ship/" + n + ".txt");
-            try (BufferedReader reader = Minecraft.getInstance().getResourceManager().openAsReader(file)) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    String[] parts = line.trim().split(" ");
-                    float[] v = new float[parts.length];
-                    for (int i = 0; i < parts.length; i++) v[i] = Float.parseFloat(parts[i]);
-                    list.add(v);
-                }
-            } catch (IOException e) {
-                throw new IllegalStateException("No se pudo leer el modelo del barco: " + n, e);
-            }
-            return list;
-        });
-    }
-
-    private void drawMesh(VertexConsumer out, PoseStack pose, String name, int light) {
-        Matrix4f matrix = pose.last().pose();
-        Matrix3f normal = pose.last().normal();
-        for (float[] v : mesh(name)) {
-            vertex(out, matrix, normal, v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], light);
-        }
     }
 
     @Override
@@ -99,7 +69,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         Matrix4f matrix = pose.last().pose();
         Matrix3f normal = pose.last().normal();
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
-        drawMesh(out, pose, "hull", light);
+        Meshes.draw(out, pose, "hull", light);
 
         Rig rig = update(ship);
         for (int n = 0; n < rig.cloths.length; n++) {
@@ -108,22 +78,18 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         }
         pose.popPose();     // lo que sigue va en tamano real (bloques)
 
-        VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(PROPS));
+        VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
         if (ship.anchored()) rig.depth = seabed(ship);
         anchor(props, pose, Mth.lerp(partialTick, rig.lastDrop, rig.drop), rig.depth, light);
-        fishingLine(props, pose, ship.tickCount + partialTick, light);
         winch(props, pose, 0, 10.0, Mth.lerp(partialTick, rig.lastWinch, rig.winch), light);
         winch(props, pose, 1.7, 1.0, Mth.lerp(partialTick, rig.lastSailWinch, rig.sailWinch), light);
+        wheel(props, pose, Mth.lerp(partialTick, rig.lastWheel, rig.wheel), light);
         // los muebles solo se dibujan de cerca, para no gastar rendimiento
         if (entityRenderDispatcher.distanceToSqr(ship) < 48 * 48) {
-            drawMesh(props, pose, "props", light);
-            drawMesh(props, pose, "glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
+            Meshes.draw(props, pose, "props", light);
+            furniture(ship, rig, props, pose, partialTick, light);
         }
-        ShipControls.Target target = ShipControls.highlighted;
-        if (target != null && target.ship() == ship) {   // contorno de lo que vas a usar
-            net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()),
-                    target.station().box(), 1.0F, 0.85F, 0.3F, 1.0F);
-        }
+        outlines(ship, buffers, pose);
         pose.popPose();
         super.render(ship, yaw, partialTick, pose, buffers, light);
     }
@@ -133,7 +99,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         pose.pushPose();
         pose.translate(x, bottom, z);
         pose.scale(1.0F, (float) (top - bottom), 1.0F);
-        drawMesh(out, pose, "line", light);
+        Meshes.draw(out, pose, "line", light);
         pose.popPose();
     }
 
@@ -146,27 +112,81 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         pose.pushPose();
         pose.translate(3.3, y, 8.8);
         pose.mulPose(Axis.YP.rotationDegrees(90));
-        drawMesh(out, pose, "anchor", light);
+        Meshes.draw(out, pose, "anchor", light);
         pose.popPose();
     }
 
-    /** Cana fija en la barandilla, con el sedal metido en el mar y su flotador. */
-    private void fishingLine(VertexConsumer out, PoseStack pose, float time, int light) {
-        drawMesh(out, pose, "rod", light);
-        double bob = 1.9 + Mth.sin(time * 0.12F) * 0.06;
-        line(out, pose, -5.0, 6.4, bob, 5.95, light);
+    private void wheel(VertexConsumer out, PoseStack pose, float angle, int light) {
         pose.pushPose();
-        pose.translate(-5.0, bob, 6.4);
-        drawMesh(out, pose, "bobber", light);
+        pose.translate(0, com.mimod.ship.ShipLayout.deck(-8.6), -8.6);
+        Meshes.draw(out, pose, "pedestal", light);
+        pose.translate(0, 1.35, -0.2);
+        pose.mulPose(Axis.ZP.rotation(angle));
+        Meshes.draw(out, pose, "wheel", light);
         pose.popPose();
-        line(out, pose, -5.0, 6.4, 0.4, bob, light);   // tramo sumergido
+    }
+
+    private void module(VertexConsumer out, PoseStack pose, com.mimod.furniture.Furniture type,
+                        float x, float z, int rot, int light) {
+        pose.pushPose();
+        pose.translate(x, com.mimod.ship.ShipLayout.deck(z), z);
+        pose.mulPose(Axis.YP.rotationDegrees(rot * 90));
+        Meshes.draw(out, pose, type.mesh, light);
+        if (type == com.mimod.furniture.Furniture.OVEN) {
+            Meshes.draw(out, pose, "oven_glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
+        } else if (type == com.mimod.furniture.Furniture.FISHER) {
+            Meshes.draw(out, pose, "holder", light);
+        }
+        pose.popPose();
+    }
+
+    private void furniture(SamuraiShip ship, Rig rig, VertexConsumer out, PoseStack pose, float partialTick, int light) {
+        ShipControls.Ghost ghost = ShipControls.ghost;
+        boolean mine = ghost != null && ghost.ship() == ship;
+        for (com.mimod.ship.ShipModule m : ship.modules()) {
+            if (mine && ghost.moving() == m.id) continue;     // se esta moviendo
+            module(out, pose, m.type, m.x, m.z, m.rot, light);
+            if (m.type != com.mimod.furniture.Furniture.FISHER) continue;
+
+            net.minecraft.world.phys.Vec3 tip = m.toShip(com.mimod.ship.ShipModule.ROD_TIP);
+            double water = Double.NaN;
+            if (ship.lineInWater(m)) {
+                Double surface = com.mimod.furniture.Fishing.waterUnder(ship.level(), ship.toWorld(tip));
+                if (surface != null) water = surface - ship.getY();
+            }
+            FishingLine line = rig.lines.computeIfAbsent(m.id, id -> new FishingLine());
+            double drift = Math.hypot(ship.getX() - ship.xOld, ship.getZ() - ship.zOld);
+            line.update(tip, water, m.shownState, m.shownProgress, ship.tickCount, drift);
+            line.draw(out, pose, partialTick, light);
+        }
+        if (mine) module(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), light);
+    }
+
+    private void box(MultiBufferSource buffers, PoseStack pose, net.minecraft.world.phys.AABB box,
+                     float r, float g, float b) {
+        net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()),
+                box, r, g, b, 1.0F);
+    }
+
+    /** Contornos: lo que vas a usar, los muebles en modo editor y donde caera el que colocas. */
+    private void outlines(SamuraiShip ship, MultiBufferSource buffers, PoseStack pose) {
+        if (ShipControls.editing) {
+            for (com.mimod.ship.ShipModule m : ship.modules()) box(buffers, pose, m.box(), 0.3F, 0.8F, 1.0F);
+        }
+        ShipControls.Target target = ShipControls.highlighted;
+        if (target != null && target.ship() == ship) box(buffers, pose, target.box().inflate(0.02), 1.0F, 0.85F, 0.3F);
+        ShipControls.Ghost ghost = ShipControls.ghost;
+        if (ghost != null && ghost.ship() == ship) {
+            box(buffers, pose, com.mimod.ship.ShipModule.box(ghost.type(), ghost.x(), ghost.z(), ghost.rot()),
+                    ghost.valid() ? 0.3F : 1.0F, ghost.valid() ? 1.0F : 0.2F, 0.3F);
+        }
     }
 
     private void winch(VertexConsumer out, PoseStack pose, double x, double z, float angle, int light) {
         pose.pushPose();
         pose.translate(x, com.mimod.ship.ShipLayout.deck(z), z);
         pose.mulPose(Axis.YP.rotation(angle));
-        drawMesh(out, pose, "winch", light);
+        Meshes.draw(out, pose, "winch", light);
         pose.popPose();
     }
 
@@ -216,6 +236,8 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             rig.lastDrop = rig.drop;
             rig.drop = Mth.approach(rig.drop, ship.anchored() ? 1 : 0, 0.012F);
             rig.lastWinch = rig.winch;
+            rig.lastWheel = rig.wheel;
+            rig.wheel += (Mth.clamp(turning * 1.4F, -2.8F, 2.8F) - rig.wheel) * 0.15F;
             rig.lastSailWinch = rig.sailWinch;
             if (rig.drop != rig.lastDrop) {
                 rig.winch += rig.drop > rig.lastDrop ? 0.22F : -0.14F;
@@ -229,7 +251,6 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
                 rig.sailWinch += rig.furl > furlBefore ? 0.18F : -0.18F;
                 if (rig.time % 8 == 0) sound(ship, net.minecraft.sounds.SoundEvents.WOOD_STEP);
             }
-            if (rig.time % 30 == 0) splash(ship, new net.minecraft.world.phys.Vec3(-5.0, 1.9, 6.4), 2);
             float breeze = 0.0075F + 0.002F * Mth.sin(rig.time * 0.013F);
             for (int n = 0; n < rig.cloths.length; n++) {
                 Cloth cloth = rig.cloths[n];

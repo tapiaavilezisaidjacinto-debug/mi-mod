@@ -22,5 +22,11 @@ public final class ClientSetup {
     public static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerBlockEntityRenderer(com.mimod.KatanaMod.STAND_ENTITY.get(), KatanaStandRenderer::new);
         event.registerEntityRenderer(com.mimod.KatanaMod.SHIP.get(), ShipRenderer::new);
+        event.registerBlockEntityRenderer(com.mimod.KatanaMod.FURNITURE_ENTITY.get(), FurnitureRenderer::new);
+    }
+
+    @SubscribeEvent
+    public static void registerKeys(net.minecraftforge.client.event.RegisterKeyMappingsEvent event) {
+        event.register(ShipControls.EDITOR);
     }
 }

@@ -1,0 +1,1 @@
+{"type": "minecraft:crafting_shaped", "pattern": ["R R", "PBP", "PPP"], "key": {"R": {"item": "minecraft:fishing_rod"}, "B": {"item": "minecraft:barrel"}, "P": {"tag": "minecraft:planks"}}, "result": {"item": "mi_mod:ship_fishing", "count": 1}}
