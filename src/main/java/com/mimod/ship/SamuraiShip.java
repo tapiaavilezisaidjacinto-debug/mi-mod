@@ -6,6 +6,7 @@ import com.mimod.furniture.Fishing;
 import com.mimod.furniture.Furniture;
 import com.mimod.furniture.FurnitureBlock;
 import com.mimod.furniture.Menus;
+import com.mimod.workshop.ShipPart;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.BlockItem;
 import java.util.ArrayList;
@@ -57,6 +58,9 @@ public class SamuraiShip extends Entity {
     private static final EntityDataAccessor<CompoundTag> LAYOUT =
             SynchedEntityData.defineId(SamuraiShip.class, EntityDataSerializers.COMPOUND_TAG);
 
+    private static final EntityDataAccessor<CompoundTag> BUILD =
+            SynchedEntityData.defineId(SamuraiShip.class, EntityDataSerializers.COMPOUND_TAG);
+
     private final List<ShipModule> modules = new ArrayList<>();
     private CompoundTag parsed;     // ultimo dibujo recibido (cliente)
 
@@ -85,6 +89,84 @@ public class SamuraiShip extends Entity {
         entityData.define(ANCHORED, false);
         entityData.define(YAW, 0.0F);
         entityData.define(LAYOUT, new CompoundTag());
+        entityData.define(BUILD, new CompoundTag());
+    }
+
+    // ---------- obra: el barco a medio construir ----------
+
+    /** Verdadero mientras se esta armando tablon por tablon. */
+    public boolean building() {
+        return !entityData.get(BUILD).isEmpty();
+    }
+
+    /** Un bit por cada tablon puesto. */
+    public long[] planks() {
+        return entityData.get(BUILD).getLongArray("placed");
+    }
+
+    private void setPlanks(long[] placed) {
+        CompoundTag tag = new CompoundTag();
+        tag.putLongArray("placed", placed);
+        entityData.set(BUILD, tag);
+    }
+
+    /** Deja solo el armazon, listo para clavar tablones. */
+    public void startBuilding() {
+        modules.clear();
+        syncLayout();
+        setPlanks(new long[(HullPlanks.COUNT + 63) / 64]);
+    }
+
+    public int placed(ShipPart part) {
+        long[] placed = planks();
+        int n = 0;
+        for (int i = 0; i < HullPlanks.COUNT; i++) {
+            if (HullPlanks.part(i) == part && HullPlanks.has(placed, i)) n++;
+        }
+        return n;
+    }
+
+    public void placePlank(ServerPlayer player, int index) {
+        if (!building() || index < 0 || index >= HullPlanks.COUNT) return;
+        if (!player.getInventory().contains(new ItemStack(KatanaMod.BLUEPRINT.get()))) {
+            say(player, "need_plan");
+            return;
+        }
+        long[] placed = planks().clone();
+        ShipPart part = HullPlanks.part(index);
+        ItemStack held = player.getMainHandItem();
+        float[] c = HullPlanks.center(index);
+        Vec3 at = toWorld(new Vec3(c[0], c[1], c[2]));
+        if (!held.is(KatanaMod.partItem(part)) || !HullPlanks.free(placed, index)
+                || player.getEyePosition().distanceToSqr(at) > 16 * 16) return;
+        placed[index >> 6] |= 1L << (index & 63);
+        setPlanks(placed);
+        if (!player.getAbilities().instabuild) held.shrink(1);
+        sound(SoundEvents.WOOD_PLACE, at);
+        int total = 0;
+        for (int i = 0; i < HullPlanks.COUNT; i++) {
+            if (HullPlanks.has(placed, i)) total++;
+        }
+        if (total == HullPlanks.COUNT) {
+            sound(SoundEvents.PLAYER_LEVELUP, at);
+            say(player, "hull_done");
+        } else {
+            player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.plank",
+                    placed(part), part.needed, total, HullPlanks.COUNT), true);
+        }
+    }
+
+    /** Desarmar la obra devuelve todos los tablones puestos. */
+    private void dismantle(Player player) {
+        if (!player.getAbilities().instabuild) {
+            for (ShipPart part : ShipPart.values()) {
+                for (int left = placed(part); left > 0; left -= 64) {
+                    ItemStack stack = new ItemStack(KatanaMod.partItem(part), Math.min(64, left));
+                    if (!player.getInventory().add(stack)) player.drop(stack, false);
+                }
+            }
+        }
+        discard();
     }
 
     // ---------- muebles ----------
@@ -191,7 +273,7 @@ public class SamuraiShip extends Entity {
 
     /** Como se mece ahora: {subida en bloques, cabeceo, alabeo} (angulos en radianes). */
     public float[] motion(float partial) {
-        if (!afloat) return STILL;
+        if (!afloat || building()) return STILL;
         double t = level().getGameTime() + partial;
         double phase = getX() * 0.05 + getZ() * 0.03;
         // con buen tiempo apenas se mece; en tormenta, mucho
@@ -228,7 +310,7 @@ public class SamuraiShip extends Entity {
         if (damage > 0) damage -= 0.5F;
 
         if (level() instanceof ServerLevel server) {
-            sail();                                  // solo el servidor mueve el barco
+            if (!building()) sail();                 // solo el servidor mueve el barco
             entityData.set(YAW, getYRot());
             fishing(server);
             if (tickCount % 4 == 0) lights(server);
@@ -241,7 +323,7 @@ public class SamuraiShip extends Entity {
             setYRot(entityData.get(YAW));
         }
         if (!afloat || tickCount % 10 == 1) afloat = waterSurface(getX(), getZ()) != null;
-        carry();
+        if (!building()) carry();
         if (level().isClientSide && tickCount % 7 == 0) {   // humo del horno
             for (ShipModule m : modules()) {
                 if (m.type != Furniture.OVEN) continue;
@@ -354,6 +436,7 @@ public class SamuraiShip extends Entity {
 
     /** Objetos sueltos: se acomodan cuando ya todo se movio, para que no resbalen ni tiemblen. */
     public void settleLoose() {
+        if (building()) return;
         AABB area = new AABB(position(), position()).inflate(15, 0, 15).expandTowards(0, 12, 0);
         for (Entity entity : level().getEntities(this, area,
                 e -> e instanceof ItemEntity || e instanceof ExperienceOrb)) {
@@ -373,6 +456,7 @@ public class SamuraiShip extends Entity {
     }
 
     public void support(Entity entity) {
+        if (building()) return;
         double[] before = cargo.remove(entity);
         // los objetos no se arrastran en el cliente: su sitio lo manda el servidor,
         // si no, se verian donde no estan y no se podrian recoger
@@ -609,6 +693,7 @@ public class SamuraiShip extends Entity {
     /** Clic derecho en el casco (desde el agua o un muelle): subir a bordo. */
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
+        if (building()) return InteractionResult.PASS;
         Vec3 p = toLocal(player.position());
         if (p.y > 1.0 && Math.abs(p.x) < ShipLayout.halfWidth(p.z)) return InteractionResult.PASS;   // ya esta a bordo
         if (!level().isClientSide) {
@@ -633,6 +718,7 @@ public class SamuraiShip extends Entity {
 
     /** El jugador uso una cosa fija de la cubierta (lado servidor). */
     public void use(ServerPlayer player, ShipLayout.Station station) {
+        if (building()) return;
         Vec3 at = toWorld(station.local()).add(0, 0.6, 0);
         boolean captain = player.getVehicle() == this
                 && (station == ShipLayout.Station.ANCHOR || station == ShipLayout.Station.SAILS);
@@ -728,7 +814,7 @@ public class SamuraiShip extends Entity {
     public void place(ServerPlayer player, float x, float z, int rot, int level) {
         ItemStack held = player.getMainHandItem();
         if (!(held.getItem() instanceof BlockItem item) || !(item.getBlock() instanceof FurnitureBlock block)) return;
-        if (modules.size() >= ShipLayout.MAX_MODULES || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.base(level, x, z), z))) > 144
+        if (building() || modules.size() >= ShipLayout.MAX_MODULES || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.base(level, x, z), z))) > 144
                 || !ShipLayout.canPlace(modules, block.type, x, z, rot, level, -1)) return;
         int id = 0;
         while (module(id) != null) id++;
@@ -811,6 +897,12 @@ public class SamuraiShip extends Entity {
     public boolean hurt(DamageSource source, float amount) {
         if (level().isClientSide || isRemoved()) return true;
         if (!(source.getEntity() instanceof Player player) || !player.isShiftKeyDown()) return false;
+        if (building()) {   // la obra solo se desarma con el plano en la mano
+            if (!player.getMainHandItem().is(KatanaMod.BLUEPRINT.get())) return false;
+            damage += amount * 10;
+            if (player.getAbilities().instabuild || damage > 60) dismantle(player);
+            return true;
+        }
         if (insideHold(player)) return false;      // desde la bodega no se rompe sin querer
         damage += amount * 10;
         if (player.getAbilities().instabuild || damage > 60) {
@@ -832,7 +924,7 @@ public class SamuraiShip extends Entity {
 
     @Override
     public ItemStack getPickResult() {
-        return new ItemStack(KatanaMod.SHIP_ITEM.get());
+        return new ItemStack(building() ? KatanaMod.BLUEPRINT.get() : KatanaMod.SHIP_ITEM.get());
     }
 
     @Override
@@ -858,6 +950,7 @@ public class SamuraiShip extends Entity {
         tag.put("modules", list);
         tag.putLongArray("lights", lights.keySet().stream().mapToLong(BlockPos::asLong).toArray());
         tag.putBoolean("hold", true);
+        if (building()) tag.putLongArray("planks", planks());
     }
 
     @Override
@@ -865,6 +958,7 @@ public class SamuraiShip extends Entity {
         entityData.set(SAILS, !tag.contains("sails") || tag.getBoolean("sails"));
         entityData.set(ANCHORED, tag.getBoolean("anchored"));
         entityData.set(YAW, getYRot());
+        if (tag.contains("planks")) setPlanks(java.util.Arrays.copyOf(tag.getLongArray("planks"), (HullPlanks.COUNT + 63) / 64));
         lights.clear();
         for (long packed : tag.getLongArray("lights")) lights.put(BlockPos.of(packed), 0);
         if (tag.contains("modules")) {

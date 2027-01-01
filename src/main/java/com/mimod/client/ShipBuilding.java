@@ -1,0 +1,246 @@
+package com.mimod.client;
+
+import com.mimod.KatanaMod;
+import com.mimod.ship.HullPlanks;
+import com.mimod.ship.SamuraiShip;
+import com.mimod.ship.ShipLayout;
+import com.mimod.ship.ShipNetwork;
+import com.mimod.workshop.ShipPart;
+import com.mimod.workshop.ShipPartItem;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.InputEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/** La obra del barco: dibuja los tablones, la silueta verde y coloca el que estas mirando. */
+@Mod.EventBusSubscriber(modid = "mi_mod", value = Dist.CLIENT)
+public final class ShipBuilding {
+    private ShipBuilding() {}
+
+    private static final double REACH = 12;
+
+    /** Vertices (8 numeros cada uno) y lineas de la silueta (6 numeros cada una), en medidas del modelo. */
+    private record Plank(float[] quads, float[] lines) {}
+
+    private static List<Plank> planks;
+    private static SamuraiShip aimedShip;
+    private static int aimed = -1;
+
+    private static List<Plank> planks() {
+        if (planks != null) return planks;
+        List<Plank> all = new ArrayList<>();
+        List<Float> quads = new ArrayList<>(), lines = new ArrayList<>();
+        ResourceLocation file = new ResourceLocation("mi_mod", "ship/planks.txt");
+        try (BufferedReader reader = Minecraft.getInstance().getResourceManager().openAsReader(file)) {
+            String line;
+            boolean started = false;
+            while (true) {
+                line = reader.readLine();
+                if (line == null || line.startsWith("#")) {
+                    if (started) all.add(new Plank(array(quads), array(lines)));
+                    if (line == null) break;
+                    started = true;
+                    quads.clear();
+                    lines.clear();
+                    continue;
+                }
+                List<Float> into = quads;
+                if (line.startsWith("L ")) {
+                    into = lines;
+                    line = line.substring(2);
+                }
+                for (String part : line.trim().split(" ")) into.add(Float.parseFloat(part));
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("No se pudieron leer los tablones", e);
+        }
+        planks = all;
+        return planks;
+    }
+
+    private static float[] array(List<Float> list) {
+        float[] out = new float[list.size()];
+        for (int i = 0; i < out.length; i++) out[i] = list.get(i);
+        return out;
+    }
+
+    private static boolean hasPlan(LocalPlayer player) {
+        return player.getInventory().contains(new ItemStack(KatanaMod.BLUEPRINT.get()));
+    }
+
+    private static ShipPart heldPart(LocalPlayer player) {
+        return player.getMainHandItem().getItem() instanceof ShipPartItem item ? item.part : null;
+    }
+
+    // ---------- apuntar y colocar ----------
+
+    /** Distancia a la que el rayo toca el triangulo a-b-c, o infinito. */
+    private static double hit(Vec3 o, Vec3 d, Vec3 a, Vec3 b, Vec3 c) {
+        Vec3 e1 = b.subtract(a), e2 = c.subtract(a), p = d.cross(e2);
+        double det = e1.dot(p);
+        if (Math.abs(det) < 1.0E-9) return Double.MAX_VALUE;
+        Vec3 s = o.subtract(a);
+        double u = s.dot(p) / det;
+        if (u < 0 || u > 1) return Double.MAX_VALUE;
+        Vec3 q = s.cross(e1);
+        double v = d.dot(q) / det;
+        if (v < 0 || u + v > 1) return Double.MAX_VALUE;
+        double t = e2.dot(q) / det;
+        return t > 0 ? t : Double.MAX_VALUE;
+    }
+
+    private static Vec3 point(float[] q, int at) {
+        return new Vec3(q[at], q[at + 1], q[at + 2]);
+    }
+
+    private static void aim(LocalPlayer player) {
+        aimed = -1;
+        aimedShip = null;
+        ShipPart part = heldPart(player);
+        if (part == null || player.isPassenger() || player.isSpectator() || !hasPlan(player)) return;
+        double best = REACH / ShipLayout.SCALE;
+        for (SamuraiShip ship : player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(28))) {
+            if (!ship.building()) continue;
+            Vec3 eye = ship.toLocal(player.getEyePosition());
+            Vec3 look = ship.toLocal(player.getEyePosition().add(player.getViewVector(1.0F))).subtract(eye).normalize();
+            Vec3 from = eye.scale(1.0 / ShipLayout.SCALE);
+            long[] placed = ship.planks();
+            for (int i = 0; i < planks().size() && i < HullPlanks.COUNT; i++) {
+                if (HullPlanks.part(i) != part || !HullPlanks.free(placed, i)) continue;
+                float[] q = planks().get(i).quads;
+                for (int at = 0; at + 32 <= q.length; at += 32) {
+                    Vec3 a = point(q, at), b = point(q, at + 8), c = point(q, at + 16), d = point(q, at + 24);
+                    double t = Math.min(hit(from, look, a, b, c), hit(from, look, a, c, d));
+                    if (t < best) {
+                        best = t;
+                        aimed = i;
+                        aimedShip = ship;
+                    }
+                }
+            }
+        }
+    }
+
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent event) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (event.phase != TickEvent.Phase.END) return;
+        if (player == null) {
+            aimed = -1;
+            aimedShip = null;
+            return;
+        }
+        aim(player);
+        // avisos cuando miras la obra y te falta algo
+        if (Minecraft.getInstance().screen != null || player.tickCount % 20 != 0) return;
+        ShipPart part = heldPart(player);
+        if (part == null) return;
+        for (SamuraiShip ship : player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(8))) {
+            if (!ship.building()) continue;
+            if (!hasPlan(player)) {
+                player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.need_plan"), true);
+            } else if (part != ShipPart.HULL && part != ShipPart.BOW && part != ShipPart.STERN) {
+                player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.later"), true);
+            }
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onClick(InputEvent.InteractionKeyMappingTriggered event) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null || !event.isUseItem() || heldPart(player) == null) return;
+        aim(player);
+        if (aimed < 0) return;
+        event.setCanceled(true);
+        boolean main = event.getHand() == InteractionHand.MAIN_HAND;
+        event.setSwingHand(main);
+        if (main) ShipNetwork.CHANNEL.sendToServer(new ShipNetwork.Action(aimedShip.getId(), ShipNetwork.PLANK, aimed, 0, 0, 0));
+    }
+
+    // ---------- dibujo ----------
+
+    /** pose en bloques, ya girada como el barco. */
+    static void render(SamuraiShip ship, PoseStack pose, MultiBufferSource buffers, ResourceLocation texture, int light) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        long[] placed = ship.planks();
+        List<Plank> all = planks();
+        int count = Math.min(all.size(), HullPlanks.COUNT);
+        pose.pushPose();
+        pose.scale(ShipLayout.SCALE, ShipLayout.SCALE, ShipLayout.SCALE);
+
+        VertexConsumer solid = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
+        Meshes.draw(solid, pose, "frame", light);
+        for (int i = 0; i < count; i++) {
+            if (HullPlanks.has(placed, i)) draw(solid, pose, all.get(i).quads, 255, 255, 255, 255, light);
+        }
+
+        ShipPart part = player == null ? null : heldPart(player);
+        boolean plan = player != null && (player.getMainHandItem().is(KatanaMod.BLUEPRINT.get())
+                || player.getOffhandItem().is(KatanaMod.BLUEPRINT.get()) || part != null && hasPlan(player));
+        if (plan) {
+            // silueta verde: donde puede ir la pieza que llevas; la que miras, mas fuerte
+            if (part != null) {
+                VertexConsumer ghost = buffers.getBuffer(RenderType.entityTranslucent(texture));
+                for (int i = 0; i < count; i++) {
+                    if (HullPlanks.part(i) != part || !HullPlanks.free(placed, i)) continue;
+                    boolean look = ship == aimedShip && i == aimed;
+                    draw(ghost, pose, all.get(i).quads, look ? 150 : 60, 255, look ? 150 : 90,
+                            look ? 215 : 95, LightTexture.FULL_BRIGHT);
+                }
+            }
+            // el plano: todo lo que falta, en lineas
+            VertexConsumer lines = buffers.getBuffer(RenderType.lines());
+            for (int i = 0; i < count; i++) {
+                if (HullPlanks.has(placed, i)) continue;
+                boolean next = part != null && HullPlanks.part(i) == part && HullPlanks.free(placed, i);
+                outline(lines, pose, all.get(i).lines, next ? 0.35F : 0.55F, next ? 1.0F : 0.8F,
+                        next ? 0.4F : 1.0F, next ? 1.0F : 0.45F);
+            }
+        }
+        pose.popPose();
+    }
+
+    private static void draw(VertexConsumer out, PoseStack pose, float[] d, int r, int g, int b, int a, int light) {
+        Matrix4f m = pose.last().pose();
+        Matrix3f n = pose.last().normal();
+        for (int at = 0; at + 8 <= d.length; at += 8) {
+            out.vertex(m, d[at], d[at + 1], d[at + 2]).color(r, g, b, a).uv(d[at + 3], d[at + 4])
+                    .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
+                    .normal(n, d[at + 5], d[at + 6], d[at + 7]).endVertex();
+        }
+    }
+
+    private static void outline(VertexConsumer out, PoseStack pose, float[] d, float r, float g, float b, float a) {
+        Matrix4f m = pose.last().pose();
+        Matrix3f n = pose.last().normal();
+        for (int at = 0; at + 6 <= d.length; at += 6) {
+            float x = d[at + 3] - d[at], y = d[at + 4] - d[at + 1], z = d[at + 5] - d[at + 2];
+            float len = (float) Math.sqrt(x * x + y * y + z * z);
+            if (len < 1.0E-5F) continue;
+            out.vertex(m, d[at], d[at + 1], d[at + 2]).color(r, g, b, a).normal(n, x / len, y / len, z / len).endVertex();
+            out.vertex(m, d[at + 3], d[at + 4], d[at + 5]).color(r, g, b, a).normal(n, x / len, y / len, z / len).endVertex();
+        }
+    }
+}

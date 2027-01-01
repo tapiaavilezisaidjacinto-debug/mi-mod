@@ -71,7 +71,7 @@ public class KatanaMod {
             BLOCK_ENTITIES.register("furniture", () -> BlockEntityType.Builder.of(FurnitureBlockEntity::new,
                     CHEST.get(), WORKBENCH.get(), OVEN.get(), FISHER.get()).build(null));
     public static final RegistryObject<Item> BLUEPRINT = ITEMS.register("blueprint",
-            () -> new Item(new Item.Properties().stacksTo(1)));
+            () -> new com.mimod.ship.BlueprintItem(new Item.Properties().stacksTo(1)));
 
     private static RegistryObject<Block> furniture(Furniture type, SoundType sound, int light) {
         RegistryObject<Block> block = BLOCKS.register(type.id, () -> new FurnitureBlock(type,

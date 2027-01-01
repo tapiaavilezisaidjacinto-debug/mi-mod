@@ -68,6 +68,12 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         pose.mulPose(Axis.XP.rotation(sway[1]));
         pose.mulPose(Axis.ZP.rotation(sway[2]));
         pose.translate(0, -com.mimod.ship.ShipLayout.DRAFT, 0);
+        if (ship.building()) {      // a medio construir: armazon y tablones
+            ShipBuilding.render(ship, pose, buffers, TEXTURE, light);
+            pose.popPose();
+            super.render(ship, yaw, partialTick, pose, buffers, light);
+            return;
+        }
         pose.pushPose();
         pose.scale(com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE);
         Matrix4f matrix = pose.last().pose();

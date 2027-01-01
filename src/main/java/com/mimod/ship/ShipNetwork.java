@@ -13,9 +13,9 @@ import java.util.function.Supplier;
 public final class ShipNetwork {
     private ShipNetwork() {}
 
-    public static final int STATION = 0, MODULE = 1, MOVE = 2, PLACE = 3, TAKE = 4;
+    public static final int STATION = 0, MODULE = 1, MOVE = 2, PLACE = 3, TAKE = 4, PLANK = 5;
 
-    private static final String VERSION = "3";
+    private static final String VERSION = "4";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("mi_mod", "ship"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -48,6 +48,7 @@ public final class ShipNetwork {
                     case MOVE -> ship.move(player, m.id, m.x, m.z, m.rot & 3, Math.max(0, Math.min(ShipLayout.HOLD_CEILING, m.rot >> 2)));
                     case PLACE -> ship.place(player, m.x, m.z, m.rot & 3, Math.max(0, Math.min(ShipLayout.HOLD_CEILING, m.rot >> 2)));
                     case TAKE -> ship.take(player, m.id);
+                    case PLANK -> ship.placePlank(player, m.id);
                     default -> { }
                 }
             });

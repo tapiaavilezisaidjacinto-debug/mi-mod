@@ -66,7 +66,8 @@ public final class ShipControls {
     }
 
     private static Iterable<SamuraiShip> ships(LocalPlayer player) {
-        return player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(24));
+        return player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(24),
+                ship -> !ship.building());
     }
 
     /**
