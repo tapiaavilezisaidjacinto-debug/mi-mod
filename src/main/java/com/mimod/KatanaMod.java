@@ -6,6 +6,11 @@ import com.mimod.furniture.FurnitureBlockEntity;
 import com.mimod.furniture.LampBlock;
 import com.mimod.ship.SamuraiShip;
 import com.mimod.ship.ShipItem;
+import com.mimod.workshop.ShipPart;
+import com.mimod.workshop.ShipPartItem;
+import com.mimod.workshop.ShipWorkshopMenu;
+import net.minecraft.world.flag.FeatureFlags;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.core.registries.Registries;
 import java.util.EnumMap;
 import java.util.Map;
@@ -91,6 +96,24 @@ public class KatanaMod {
         return FURNITURE_BLOCKS.get(type).get().asItem();
     }
 
+    // piezas del barco y la ventana de la mesa japonesa
+    private static final Map<ShipPart, RegistryObject<Item>> PARTS = new EnumMap<>(ShipPart.class);
+
+    static {
+        for (ShipPart part : ShipPart.values()) {
+            PARTS.put(part, ITEMS.register(part.id, () -> new ShipPartItem(part)));
+        }
+    }
+
+    public static Item partItem(ShipPart part) {
+        return PARTS.get(part).get();
+    }
+
+    public static final DeferredRegister<MenuType<?>> MENUS =
+            DeferredRegister.create(ForgeRegistries.MENU_TYPES, MODID);
+    public static final RegistryObject<MenuType<ShipWorkshopMenu>> WORKSHOP_MENU = MENUS.register("workshop",
+            () -> new MenuType<>(ShipWorkshopMenu::new, FeatureFlags.DEFAULT_FLAGS));
+
     public static final DeferredRegister<EntityType<?>> ENTITIES =
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MODID);
     public static final RegistryObject<EntityType<SamuraiShip>> SHIP = ENTITIES.register("samurai_ship",
@@ -108,6 +131,7 @@ public class KatanaMod {
                 output.accept(STAND_ITEM.get());
                 output.accept(SHIP_ITEM.get());
                 output.accept(BLUEPRINT.get());
+                for (ShipPart part : ShipPart.values()) output.accept(partItem(part));
                 for (Furniture type : Furniture.values()) output.accept(furnitureItem(type));
                 output.accept(HELMET.get());
                 output.accept(CHESTPLATE.get());
@@ -128,5 +152,6 @@ public class KatanaMod {
         com.mimod.ship.ShipNetwork.register();
         TABS.register(bus);
         ENTITIES.register(bus);
+        MENUS.register(bus);
     }
 }
