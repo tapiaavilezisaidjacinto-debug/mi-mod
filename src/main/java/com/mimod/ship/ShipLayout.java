@@ -35,6 +35,39 @@ public final class ShipLayout {
         return level == 0 ? deck(z) : level == 1 ? HOLD_FLOOR : HOLD_FLOOR + 0.9;
     }
 
+    // niveles colgantes: bajo el techo de popa y bajo la cubierta (dentro de la bodega)
+    public static final int ROOF = 3, HOLD_CEILING = 4;
+    private static final double HANG_LENGTH = 1.25;     // de la punta de la cadena a la base
+
+    public static boolean below(int level) {
+        return level == 1 || level == 2 || level == HOLD_CEILING;
+    }
+
+    public static boolean hanging(int level) {
+        return level >= ROOF;
+    }
+
+    public static double ceiling(int level, double x, double z) {
+        return level == ROOF ? 9.3 - Math.abs(x) * 0.346 : deck(z) - 0.1;
+    }
+
+    /** Altura de la base de una cosa colocada, este apoyada o colgada. */
+    public static double base(int level, double x, double z) {
+        return hanging(level) ? ceiling(level, x, z) - HANG_LENGTH : floor(level, z);
+    }
+
+    /** Si en ese punto hay techo del que colgar algo de ese medio ancho. */
+    public static boolean hasCeiling(int level, double x, double z, double half) {
+        if (level == ROOF) return z >= -11.6 && z <= -8.75 && Math.abs(x) + half <= 3.25;
+        if (z - half < HOLD_STERN + 0.1 || z + half > HOLD_BOW - 0.2) return false;
+        if (Math.abs(x) + half > Math.min(holdHalf(z - half), holdHalf(z + half)) - 0.05) return false;
+        if (Math.abs(x) - half < 0.8 && z + half > -4.6 && z - half < -1.5) return false;   // la escotilla
+        for (double mast : MASTS) {
+            if (Math.abs(x) - half < 0.55 && Math.abs(z - mast) - half < 0.55) return false;
+        }
+        return true;
+    }
+
     /** El hueco de la escalera en la cubierta. */
     public static boolean overHatch(double x, double z) {
         return Math.abs(x) < 0.8 && z > -4.5 && z < -1.5;
@@ -107,6 +140,14 @@ public final class ShipLayout {
     public static boolean canPlace(List<ShipModule> modules, Furniture type, double x, double z, int rot, int level, int ignore) {
         double hx = ShipModule.halfX(type, rot), hz = ShipModule.halfZ(type, rot);
         if (level == 2) return canStack(modules, type, x, z, rot, ignore);
+        if (hanging(level)) {
+            if (!type.hangs || !hasCeiling(level, x, z, hx)) return false;
+            AABB spot = new AABB(x - hx, 0, z - hz, x + hx, 1, z + hz);
+            for (ShipModule m : modules) {
+                if (m.id != ignore && m.level == level && spot.intersects(flat(m.box()))) return false;
+            }
+            return true;
+        }
         if (level == 0) {
             if (z - hz < STERN + 0.2 || z + hz > BOW - 0.6) return false;
             if (Math.abs(x) + hx > Math.min(halfWidth(z - hz), halfWidth(z + hz)) - 0.1) return false;

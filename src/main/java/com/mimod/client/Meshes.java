@@ -45,37 +45,8 @@ final class Meshes {
         return data;
     }
 
-    /** Solo las caras de un modelo que se alcanzan a ver desde fuera por la escotilla. */
-    private static float[] hatch(String name) {
-        String key = name + "@escotilla";
-        float[] found = CACHE.get(key);
-        if (found != null) return found;
-        float[] all = get(name);
-        float[] kept = new float[all.length];
-        int size = 0;
-        for (int q = 0; q + 32 <= all.length; q += 32) {
-            float minX = 1000, maxX = -1000, minZ = 1000, maxZ = -1000;
-            for (int v = q; v < q + 32; v += 8) {
-                minX = Math.min(minX, all[v]);
-                maxX = Math.max(maxX, all[v]);
-                minZ = Math.min(minZ, all[v + 2]);
-                maxZ = Math.max(maxZ, all[v + 2]);
-            }
-            if (maxX < -2.5F || minX > 2.5F || maxZ < -6.5F || minZ > 0.5F) continue;
-            System.arraycopy(all, q, kept, size, 32);
-            size += 32;
-        }
-        found = java.util.Arrays.copyOf(kept, size);
-        CACHE.put(key, found);
-        return found;
-    }
-
     static void draw(VertexConsumer out, PoseStack pose, String name, int light) {
         draw(out, pose, get(name), light);
-    }
-
-    static void drawHatch(VertexConsumer out, PoseStack pose, String name, int light) {
-        draw(out, pose, hatch(name), light);
     }
 
     /** La via rapida de Minecraft: un solo envio por vertice y sin crear objetos. */

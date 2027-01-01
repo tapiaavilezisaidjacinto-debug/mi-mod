@@ -88,7 +88,7 @@ public final class ShipControls {
                 }
             }
             for (ShipModule m : ship.modules()) {
-                if ((m.level > 0) != below) continue;
+                if (ShipLayout.below(m.level) != below) continue;
                 AABB box = m.box();
                 if (m.type == Furniture.WORKBENCH && !editing) {   // arriba fabrica, al frente guarda
                     all.add(new Target(ship, null, m.id, 1, new AABB(box.minX, box.maxY - 0.14, box.minZ, box.maxX, box.maxY + 0.18, box.maxZ)));
@@ -138,6 +138,18 @@ public final class ShipControls {
                     if (ShipLayout.canPlace(ship.modules(), type, m.x, m.z, m.rot, 2, moving)) {
                         return new Ghost(ship, type, m.x, m.z, m.rot, 2, moving, true);
                     }
+                }
+            }
+            // mirando hacia arriba, los faroles colgantes buscan techo
+            if (type.hangs && look.y > 0.05) {
+                int roof = below ? ShipLayout.HOLD_CEILING : ShipLayout.ROOF;
+                for (double t = 0.3; t < 8; t += 0.05) {
+                    Vec3 p = eye.add(look.scale(t));
+                    if (p.y - ship.sway(p.x, p.z) < ShipLayout.ceiling(roof, p.x, p.z)) continue;
+                    float x = Math.round(p.x * 4) / 4.0F, z = Math.round(p.z * 4) / 4.0F;
+                    if (!ShipLayout.hasCeiling(roof, x, z, ShipModule.halfX(type, rot))) continue;
+                    boolean valid = ShipLayout.canPlace(ship.modules(), type, x, z, rot, roof, moving);
+                    return new Ghost(ship, type, x, z, rot, roof, moving, valid);
                 }
             }
             if (look.y > -0.05) continue;

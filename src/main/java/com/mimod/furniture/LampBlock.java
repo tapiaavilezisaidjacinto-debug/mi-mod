@@ -39,9 +39,15 @@ public class LampBlock extends FurnitureBlock {
 
     @Override
     public BlockState getStateForPlacement(BlockPlaceContext context) {
+        // cuelga si tocas un techo, o si hay techo encima y nada donde apoyarse
+        BlockPos pos = context.getClickedPos();
+        Level level = context.getLevel();
+        boolean ceiling = context.getClickedFace() == Direction.DOWN
+                || (!level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)
+                && !level.getBlockState(pos.above()).isAir());
         return defaultBlockState()
                 .setValue(FACING, context.getHorizontalDirection().getOpposite())
-                .setValue(HANGING, type.hangs && context.getClickedFace() == Direction.DOWN);
+                .setValue(HANGING, type.hangs && ceiling);
     }
 
     @Override

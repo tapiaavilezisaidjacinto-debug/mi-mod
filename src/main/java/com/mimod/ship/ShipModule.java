@@ -16,7 +16,7 @@ public class ShipModule {
     public final Furniture type;
     public float x, z;
     public int rot;                 // cuartos de vuelta
-    public int level;               // 0 cubierta, 1 bodega, 2 apilado en la bodega
+    public int level;               // 0 cubierta, 1 bodega, 2 apilado, 3 y 4 colgado
     public final Storage storage;
     public final Fishing fishing = new Fishing();
     public boolean lit;              // lamparas: prendida o apagada
@@ -41,8 +41,9 @@ public class ShipModule {
     }
 
     public static AABB box(Furniture type, double x, double z, int rot, int level) {
-        double y = ShipLayout.floor(level, z), hx = halfX(type, rot), hz = halfZ(type, rot);
-        return new AABB(x - hx, y, z - hz, x + hx, y + type.height, z + hz);
+        double y = ShipLayout.base(level, x, z), hx = halfX(type, rot), hz = halfZ(type, rot);
+        double top = y + (ShipLayout.hanging(level) ? 1.25 : type.height);
+        return new AABB(x - hx, y, z - hz, x + hx, top, z + hz);
     }
 
     public AABB box() {
@@ -51,7 +52,7 @@ public class ShipModule {
 
     /** De coordenadas del mueble a coordenadas del barco. */
     public Vec3 toShip(Vec3 local) {
-        return local.yRot(rot * (float) (Math.PI / 2)).add(x, ShipLayout.floor(level, z), z);
+        return local.yRot(rot * (float) (Math.PI / 2)).add(x, ShipLayout.base(level, x, z), z);
     }
 
     public CompoundTag write() {
@@ -72,7 +73,7 @@ public class ShipModule {
             if (f.name().equals(tag.getString("type"))) type = f;
         }
         ShipModule module = new ShipModule(tag.getInt("id"), type, tag.getFloat("x"), tag.getFloat("z"), tag.getInt("rot"),
-                Math.max(0, Math.min(2, tag.getInt("lv"))));
+                Math.max(0, Math.min(ShipLayout.HOLD_CEILING, tag.getInt("lv"))));
         module.lit = tag.getBoolean("on");
         return module;
     }

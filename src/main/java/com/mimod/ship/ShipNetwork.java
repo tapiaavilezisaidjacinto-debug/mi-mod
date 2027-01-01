@@ -45,8 +45,8 @@ public final class ShipNetwork {
                         if (m.id >= 0 && m.id < all.length) ship.use(player, all[m.id]);
                     }
                     case MODULE -> ship.useModule(player, m.id, m.rot);
-                    case MOVE -> ship.move(player, m.id, m.x, m.z, m.rot & 3, Math.max(0, Math.min(2, m.rot >> 2)));
-                    case PLACE -> ship.place(player, m.x, m.z, m.rot & 3, Math.max(0, Math.min(2, m.rot >> 2)));
+                    case MOVE -> ship.move(player, m.id, m.x, m.z, m.rot & 3, Math.max(0, Math.min(ShipLayout.HOLD_CEILING, m.rot >> 2)));
+                    case PLACE -> ship.place(player, m.x, m.z, m.rot & 3, Math.max(0, Math.min(ShipLayout.HOLD_CEILING, m.rot >> 2)));
                     case TAKE -> ship.take(player, m.id);
                     default -> { }
                 }

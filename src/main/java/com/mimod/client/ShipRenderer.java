@@ -77,7 +77,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
 
         // con faroles en cubierta, la cubierta se ve iluminada
         for (com.mimod.ship.ShipModule m : ship.modules()) {
-            if (m.type.lamp && m.lit && m.level == 0) {
+            if (m.type.lamp && m.lit && !com.mimod.ship.ShipLayout.below(m.level)) {
                 light = net.minecraft.client.renderer.LightTexture.pack(
                         Math.max(net.minecraft.client.renderer.LightTexture.block(light), 11),
                         net.minecraft.client.renderer.LightTexture.sky(light));
@@ -108,16 +108,13 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         int lamps = net.minecraft.client.renderer.LightTexture.pack(
                 Math.max(net.minecraft.client.renderer.LightTexture.block(light), 11),
                 net.minecraft.client.renderer.LightTexture.sky(light));
-        // desde fuera solo se ve lo que hay bajo la escotilla; el resto solo estando en el barco
         boolean near = entityRenderDispatcher.distanceToSqr(ship) < 48 * 48;
+        // el casco por dentro se dibuja siempre; si no, por la escotilla se veria el mar
+        Meshes.draw(buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), pose, "hold", aboard ? lamps : light);
+        props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
         if (aboard) {
-            Meshes.draw(buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), pose, "hold", lamps);
-            props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
             Meshes.draw(props, pose, "hold_props", lamps);
             Meshes.draw(props, pose, "hold_glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
-        } else {
-            Meshes.drawHatch(buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), pose, "hold", light);
-            props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
         }
         // los muebles solo se dibujan de cerca, para no gastar rendimiento
         if (near) {
@@ -182,8 +179,8 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         boolean mine = ghost != null && ghost.ship() == ship;
         for (com.mimod.ship.ShipModule m : ship.modules()) {
             if (mine && ghost.moving() == m.id) continue;     // se esta moviendo
-            if (m.type.lamp || (m.level > 0 ? !aboard : inside)) continue;
-            module(out, pose, m.type, m.x, m.z, m.rot, m.level, m.level > 0 ? lamps : light);
+            if (m.type.lamp || (com.mimod.ship.ShipLayout.below(m.level) ? !aboard : inside)) continue;
+            module(out, pose, m.type, m.x, m.z, m.rot, m.level, com.mimod.ship.ShipLayout.below(m.level) ? lamps : light);
             if (m.type != com.mimod.furniture.Furniture.FISHER) continue;
 
             net.minecraft.world.phys.Vec3 tip = m.toShip(com.mimod.ship.ShipModule.ROD_TIP);
@@ -209,8 +206,8 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(lit ? Meshes.LAMPS : Meshes.LAMPS_OFF));
             for (com.mimod.ship.ShipModule m : ship.modules()) {
                 if (!m.type.lamp || m.lit != lit || (mine && ghost.moving() == m.id)
-                        || (m.level > 0 ? !aboard : inside)) continue;
-                lantern(out, pose, m.type, m.x, m.z, m.rot, m.level, m.level > 0 ? below : light, lit);
+                        || (com.mimod.ship.ShipLayout.below(m.level) ? !aboard : inside)) continue;
+                lantern(out, pose, m.type, m.x, m.z, m.rot, m.level, com.mimod.ship.ShipLayout.below(m.level) ? below : light, lit);
             }
             if (!lit && mine && ghost.type().lamp) {
                 lantern(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), light, false);
@@ -221,10 +218,11 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
     private void lantern(VertexConsumer out, PoseStack pose, com.mimod.furniture.Furniture type,
                          float x, float z, int rot, int level, int light, boolean lit) {
         pose.pushPose();
-        pose.translate(x, com.mimod.ship.ShipLayout.floor(level, z), z);
+        pose.translate(x, com.mimod.ship.ShipLayout.base(level, x, z), z);
+        String mesh = com.mimod.ship.ShipLayout.hanging(level) ? type.mesh + "_hang" : type.mesh;
         pose.mulPose(Axis.YP.rotationDegrees(rot * 90));
-        Meshes.draw(out, pose, type.mesh, light);
-        Meshes.draw(out, pose, type.mesh + "_glow", lit ? net.minecraft.client.renderer.LightTexture.FULL_BRIGHT : light);
+        Meshes.draw(out, pose, mesh, light);
+        Meshes.draw(out, pose, mesh + "_glow", lit ? net.minecraft.client.renderer.LightTexture.FULL_BRIGHT : light);
         pose.popPose();
     }
 

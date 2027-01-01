@@ -426,6 +426,7 @@ public class SamuraiShip extends Entity {
             }
         }
         for (ShipModule m : modules()) {
+            if (ShipLayout.hanging(m.level)) continue;      // cuelgan, no estorban el paso
             double[] out = pushOut(x, y, z, m.box());
             x = out[0];
             z = out[1];
@@ -709,7 +710,7 @@ public class SamuraiShip extends Entity {
 
     public void move(ServerPlayer player, int id, float x, float z, int rot, int level) {
         ShipModule m = module(id);
-        if (m == null || !editing(player) || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.floor(level, z), z))) > 144
+        if (m == null || !editing(player) || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.base(level, x, z), z))) > 144
                 || !ShipLayout.canPlace(modules, m.type, x, z, rot, level, id)) return;
         if (carriesChest(m)) {
             say(player, "top_first");
@@ -727,7 +728,7 @@ public class SamuraiShip extends Entity {
     public void place(ServerPlayer player, float x, float z, int rot, int level) {
         ItemStack held = player.getMainHandItem();
         if (!(held.getItem() instanceof BlockItem item) || !(item.getBlock() instanceof FurnitureBlock block)) return;
-        if (modules.size() >= ShipLayout.MAX_MODULES || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.floor(level, z), z))) > 144
+        if (modules.size() >= ShipLayout.MAX_MODULES || player.distanceToSqr(toWorld(new Vec3(x, ShipLayout.base(level, x, z), z))) > 144
                 || !ShipLayout.canPlace(modules, block.type, x, z, rot, level, -1)) return;
         int id = 0;
         while (module(id) != null) id++;
