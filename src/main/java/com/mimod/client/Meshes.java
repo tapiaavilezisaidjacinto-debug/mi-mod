@@ -20,6 +20,7 @@ final class Meshes {
     private Meshes() {}
 
     static final ResourceLocation PROPS = new ResourceLocation("mi_mod", "textures/entity/ship_props.png");
+    static final ResourceLocation LAMPS = new ResourceLocation("mi_mod", "textures/entity/lamps.png");
     private static final Map<String, List<float[]>> CACHE = new HashMap<>();
 
     private static List<float[]> get(String name) {

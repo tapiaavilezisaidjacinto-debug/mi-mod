@@ -3,9 +3,12 @@ package com.mimod;
 import com.mimod.furniture.Furniture;
 import com.mimod.furniture.FurnitureBlock;
 import com.mimod.furniture.FurnitureBlockEntity;
+import com.mimod.furniture.LampBlock;
 import com.mimod.ship.SamuraiShip;
 import com.mimod.ship.ShipItem;
 import net.minecraft.core.registries.Registries;
+import java.util.EnumMap;
+import java.util.Map;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.network.chat.Component;
@@ -54,6 +57,7 @@ public class KatanaMod {
                     () -> BlockEntityType.Builder.of(KatanaStandBlockEntity::new, STAND.get()).build(null));
 
     // muebles (se pueden poner en el mundo o en el barco)
+    private static final Map<Furniture, RegistryObject<Block>> FURNITURE_BLOCKS = new EnumMap<>(Furniture.class);
     public static final RegistryObject<Block> CHEST = furniture(Furniture.CHEST, SoundType.WOOD, 0);
     public static final RegistryObject<Block> WORKBENCH = furniture(Furniture.WORKBENCH, SoundType.WOOD, 0);
     public static final RegistryObject<Block> OVEN = furniture(Furniture.OVEN, SoundType.STONE, 7);
@@ -68,16 +72,22 @@ public class KatanaMod {
         RegistryObject<Block> block = BLOCKS.register(type.id, () -> new FurnitureBlock(type,
                 BlockBehaviour.Properties.of().strength(2.0F).sound(sound).noOcclusion().lightLevel(state -> light)));
         ITEMS.register(type.id, () -> new BlockItem(block.get(), new Item.Properties()));
+        FURNITURE_BLOCKS.put(type, block);
         return block;
     }
 
+    static {    // las lamparas
+        for (Furniture type : Furniture.values()) {
+            if (!type.lamp) continue;
+            RegistryObject<Block> block = BLOCKS.register(type.id, () -> new LampBlock(type, BlockBehaviour.Properties.of()
+                    .strength(0.8F).sound(SoundType.LANTERN).noOcclusion().lightLevel(state -> type.light)));
+            ITEMS.register(type.id, () -> new BlockItem(block.get(), new Item.Properties()));
+            FURNITURE_BLOCKS.put(type, block);
+        }
+    }
+
     public static Item furnitureItem(Furniture type) {
-        return switch (type) {
-            case CHEST -> CHEST.get().asItem();
-            case WORKBENCH -> WORKBENCH.get().asItem();
-            case OVEN -> OVEN.get().asItem();
-            case FISHER -> FISHER.get().asItem();
-        };
+        return FURNITURE_BLOCKS.get(type).get().asItem();
     }
 
     public static final DeferredRegister<EntityType<?>> ENTITIES =

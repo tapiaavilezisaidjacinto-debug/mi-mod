@@ -31,9 +31,12 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.LightBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
@@ -172,6 +175,15 @@ public class SamuraiShip extends Entity {
         return entityData.get(ANCHORED);
     }
 
+    /** Animaciones del cliente: viven con esta copia del barco, no se heredan de otra. */
+    public Object clientRig;
+
+    /** En el cliente el barco nunca se "duerme" aunque te alejes y vuelvas. */
+    @Override
+    public boolean isAlwaysTicking() {
+        return level().isClientSide;
+    }
+
     // ---------- balanceo ----------
 
     private static final float[] STILL = {0, 0, 0};
@@ -219,6 +231,7 @@ public class SamuraiShip extends Entity {
             sail();                                  // solo el servidor mueve el barco
             entityData.set(YAW, getYRot());
             fishing(server);
+            if (tickCount % 4 == 0) lights(server);
         } else if (lerpSteps > 0) {
             float f = 1.0F / lerpSteps;
             setYRot(getYRot() + net.minecraft.util.Mth.wrapDegrees(entityData.get(YAW) - getYRot()) * f);
@@ -227,7 +240,7 @@ public class SamuraiShip extends Entity {
         } else {
             setYRot(entityData.get(YAW));
         }
-        if (tickCount % 10 == 1) afloat = waterSurface(getX(), getZ()) != null;
+        if (!afloat || tickCount % 10 == 1) afloat = waterSurface(getX(), getZ()) != null;
         carry();
         if (level().isClientSide && tickCount % 7 == 0) {   // humo del horno
             for (ShipModule m : modules()) {
@@ -327,18 +340,19 @@ public class SamuraiShip extends Entity {
     private void carry() {
         AABB area = new AABB(position(), position()).inflate(15, 0, 15).expandTowards(0, 12, 0);
         List<Entity> near = level().getEntities(this, area, e ->
-                !e.isPassenger() && !e.isSpectator() && (e instanceof LivingEntity || e instanceof ItemEntity));
+                !e.isPassenger() && !e.isSpectator() && (e instanceof LivingEntity || e instanceof ItemEntity || e instanceof ExperienceOrb));
         cargo.keySet().removeIf(e -> !near.contains(e));
         for (Entity entity : near) {
-            // cada jugador se mueve en su propio cliente; lo demas, en el servidor
-            boolean mine = entity instanceof Player player ? level().isClientSide && player.isLocalPlayer()
-                    : !level().isClientSide;
-            if (mine) support(entity);
-            if (!level().isClientSide && entity instanceof ServerPlayer player) allowStanding(player);
+            if (entity instanceof Player) {
+                // el jugador local se corrige al final del tick (ver ShipLocalPhysics)
+                if (entity instanceof ServerPlayer player) allowStanding(player);
+            } else if (!(entity instanceof LivingEntity) || !level().isClientSide) {
+                support(entity);    // los objetos tambien en el cliente, o se ven caer
+            }
         }
     }
 
-    private void support(Entity entity) {
+    public void support(Entity entity) {
         double[] before = cargo.remove(entity);
         if (before != null) {
             // mover con el barco lo que habia avanzado y girado
@@ -351,6 +365,8 @@ public class SamuraiShip extends Entity {
         }
 
         Vec3 p = toLocal(entity.position());
+        if (p.z < ShipLayout.STERN - 1.6 || p.z > ShipLayout.BOW + 1.6) return;
+        if (before == null && blockOutside(entity, p)) return;
         if (p.z < ShipLayout.STERN - 0.3 || p.z > ShipLayout.BOW) return;
         boolean aboard = before != null;
         double x = p.x, z = p.z, sway = sway(x, z), y = p.y - sway;   // y sin contar el balanceo
@@ -363,7 +379,9 @@ public class SamuraiShip extends Entity {
         boolean fromAbove = !aboard && !hatch && entity.yOld - getY() - sway >= deck - 0.05;
         boolean below = inHold && !fromAbove && y < deck - 0.6
                 && Math.abs(x) < ShipLayout.holdHalf(z) + (aboard ? 0.6 : -0.3)
-                && y >= ShipLayout.HOLD_FLOOR - (aboard ? 0.8 : 0.1);
+                // lo que cae rapido dentro de la bodega tampoco atraviesa el suelo
+                && (y >= ShipLayout.HOLD_FLOOR - (aboard ? 0.8 : 0.1)
+                        || entity.yOld - getY() - sway >= ShipLayout.HOLD_FLOOR - 0.05);
 
         if (below) {
             double wall = ShipLayout.holdHalf(z) - 0.3;
@@ -373,14 +391,6 @@ public class SamuraiShip extends Entity {
             if (Math.abs(x) > half) {
                 if (aboard && y < deck + 1.0 && y > deck - 0.7) x = Math.signum(x) * half;   // barandal
                 else return;
-            }
-            if (y < deck - 1.1 && !stairs && !fromAbove) {
-                // contra el casco desde el agua: empujar hacia fuera
-                if (p.y > 0.3) {
-                    x = (x >= 0 ? 1 : -1) * (ShipLayout.halfWidth(p.z) + 0.3);
-                    entity.setPos(toWorld(new Vec3(x, p.y, z)));
-                }
-                return;
             }
         }
 
@@ -434,6 +444,69 @@ public class SamuraiShip extends Entity {
         }
         entity.setPos(toWorld(new Vec3(x, y + sway(x, z), z)));
         cargo.put(entity, new double[]{getX(), getY(), getZ(), getYRot()});
+    }
+
+    /** Quien viene de fuera (nadando) choca con el casco antes de entrar en el. */
+    private boolean blockOutside(Entity entity, Vec3 p) {
+        double sway = sway(p.x, p.z), y = p.y - sway, height = entity.getBbHeight();
+        double deck = ShipLayout.deck(p.z);
+        if (y >= deck - 1.1 || y + height < 0.1) return false;
+        // dentro de la bodega o en la escalera no es "fuera"
+        if (y >= ShipLayout.HOLD_FLOOR - 0.1 && Math.abs(p.x) <= ShipLayout.holdHalf(p.z) - 0.1
+                && p.z > ShipLayout.HOLD_STERN && p.z < ShipLayout.HOLD_BOW) return false;
+        if (ShipLayout.onStairs(p.x, p.z) && y > ShipLayout.HOLD_FLOOR - 0.1) return false;
+        // nadando, el cuerpo se ve mas largo que su caja de choque
+        double margin = entity.getBbWidth() / 2
+                + (entity instanceof LivingEntity living && living.isVisuallySwimming() ? 0.55 : 0.15);
+        double top = Math.min(y + height, deck - 0.2);
+        if (free(p.x, p.z, y, top, margin)) return true;    // no lo toca
+        // salir por el camino mas corto: de lado, hacia proa o popa, o por debajo
+        double x = p.x, z = p.z, ny = p.y;
+        double best = ShipLayout.deck(p.z) + 8;
+        double side = ShipLayout.halfWidth(p.z) + margin + 0.6;
+        for (double d = 0.02; d <= side; d += 0.02) {
+            double nx = p.x + (p.x >= 0 ? d : -d);
+            if (free(nx, p.z, y, top, margin)) {
+                x = nx;
+                best = d;
+                break;
+            }
+        }
+        for (double d = 0.05; d < best; d += 0.05) {
+            if (free(p.x, p.z - d, y, top, margin)) {
+                x = p.x;
+                z = p.z - d;
+                best = d;
+            } else if (free(p.x, p.z + d, y, top, margin)) {
+                x = p.x;
+                z = p.z + d;
+                best = d;
+            }
+        }
+        double under = y + height - 0.05;      // buceando contra la quilla
+        if (under < best) {
+            x = p.x;
+            z = p.z;
+            ny = p.y - under;
+        }
+        entity.setPos(toWorld(new Vec3(x, ny, z)));
+        // y quitar la velocidad que iba contra la madera
+        Vec3 out = toWorld(new Vec3(x, ny, z)).subtract(toWorld(p));
+        Vec3 motion = entity.getDeltaMovement();
+        double length = out.length();
+        if (length > 1.0E-4) {
+            Vec3 normal = out.scale(1 / length);
+            double into = motion.dot(normal);
+            if (into < 0) entity.setDeltaMovement(motion.subtract(normal.scale(into)));
+        }
+        return true;
+    }
+
+    private static boolean free(double x, double z, double y0, double y1, double margin) {
+        double half = HullShape.half(z, y0, y1);
+        // la proa y la popa tambien guardan distancia
+        half = Math.max(half, Math.max(HullShape.half(z - margin, y0, y1), HullShape.half(z + margin, y0, y1)));
+        return half <= 0.01 || Math.abs(x) >= half + margin - 1.0E-6;
     }
 
     private static double[] pushOut(double x, double y, double z, AABB box) {
@@ -653,6 +726,45 @@ public class SamuraiShip extends Entity {
         syncLayout();
     }
 
+    // ---------- luz de las lamparas ----------
+
+    /** Bloques de luz invisibles que acompanan a las lamparas del barco. */
+    private final Map<BlockPos, Integer> lights = new HashMap<>();
+
+    private void lights(ServerLevel server) {
+        Map<BlockPos, Integer> wanted = new HashMap<>();
+        for (ShipModule m : modules) {
+            if (!m.type.lamp || wanted.size() >= 12) continue;
+            BlockPos pos = BlockPos.containing(toWorld(m.toShip(new Vec3(0, 1.0, 0))));
+            wanted.merge(pos, m.type.light, Math::max);
+        }
+        for (var it = lights.keySet().iterator(); it.hasNext(); ) {
+            BlockPos pos = it.next();
+            if (wanted.containsKey(pos) || !server.isLoaded(pos)) continue;
+            if (server.getBlockState(pos).is(Blocks.LIGHT)) server.removeBlock(pos, false);
+            it.remove();
+        }
+        wanted.forEach((pos, level) -> {
+            if (!server.isLoaded(pos)) return;
+            boolean ours = lights.containsKey(pos) && server.getBlockState(pos).is(Blocks.LIGHT);
+            if (!ours && !server.getBlockState(pos).isAir()) return;
+            if (ours && lights.get(pos).equals(level)) return;
+            server.setBlock(pos, Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, level), 2);
+            lights.put(pos, level);
+        });
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (level() instanceof ServerLevel server && reason.shouldDestroy()) {
+            for (BlockPos pos : lights.keySet()) {
+                if (server.getBlockState(pos).is(Blocks.LIGHT)) server.removeBlock(pos, false);
+            }
+            lights.clear();
+        }
+        super.remove(reason);
+    }
+
     // ---------- vida y guardado ----------
 
     private boolean insideHold(Player player) {
@@ -711,6 +823,7 @@ public class SamuraiShip extends Entity {
             list.add(entry);
         }
         tag.put("modules", list);
+        tag.putLongArray("lights", lights.keySet().stream().mapToLong(BlockPos::asLong).toArray());
         tag.putBoolean("hold", true);
     }
 
@@ -719,6 +832,8 @@ public class SamuraiShip extends Entity {
         entityData.set(SAILS, !tag.contains("sails") || tag.getBoolean("sails"));
         entityData.set(ANCHORED, tag.getBoolean("anchored"));
         entityData.set(YAW, getYRot());
+        lights.clear();
+        for (long packed : tag.getLongArray("lights")) lights.put(BlockPos.of(packed), 0);
         if (tag.contains("modules")) {
             modules.clear();
             ListTag list = tag.getList("modules", 10);

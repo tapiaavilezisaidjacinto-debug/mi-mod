@@ -89,6 +89,7 @@ public final class ShipControls {
             }
             for (ShipModule m : ship.modules()) {
                 if ((m.level > 0) != below) continue;
+                if (m.type.lamp && !editing) continue;    // son adorno: no estorban al hacer clic
                 AABB box = m.box();
                 if (m.type == Furniture.WORKBENCH && !editing) {   // arriba fabrica, al frente guarda
                     all.add(new Target(ship, null, m.id, 1, new AABB(box.minX, box.maxY - 0.14, box.minZ, box.maxX, box.maxY + 0.18, box.maxZ)));
@@ -302,6 +303,7 @@ public final class ShipControls {
                     case WORKBENCH -> t.part() == 1 ? "craft" : "drawers";
                     case OVEN -> "cook";
                     case FISHER -> "fish";
+                    default -> "lamp";
                 };
             }
             message("station.mi_mod." + name);

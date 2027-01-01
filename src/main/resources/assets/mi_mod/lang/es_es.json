@@ -58,5 +58,21 @@
  "key.mi_mod.rotate": "Girar mueble",
  "editor.mi_mod.no_turn": "No hay espacio para girarlo ahí: muévelo un poco",
  "station.mi_mod.bunk": "Cama — clic derecho para descansar",
- "entity.mi_mod.samurai_ship.top_first": "Primero quita el cofre de encima"
+ "entity.mi_mod.samurai_ship.top_first": "Primero quita el cofre de encima",
+ "block.mi_mod.lamp_chochin": "Farol de papel chochin",
+ "block.mi_mod.lamp_hanging_square": "Farol cuadrado de ciruelo",
+ "block.mi_mod.lamp_cage": "Farol redondo de jaula",
+ "block.mi_mod.lamp_hexagonal": "Farol hexagonal con tejado",
+ "block.mi_mod.lamp_shoji": "Lámpara de caja shoji",
+ "block.mi_mod.lamp_flared": "Lámpara de pie de ciruelo",
+ "block.mi_mod.lamp_pagoda": "Farol pagoda de bronce",
+ "block.mi_mod.lamp_andon": "Andon de celosía",
+ "block.mi_mod.lamp_post": "Poste con farol",
+ "block.mi_mod.lamp_toro": "Linterna pagoda de pedestal",
+ "block.mi_mod.lamp_banner": "Estandarte del sol y las olas",
+ "block.mi_mod.lamp_plum_chochin": "Chochin de ciruelo en pie",
+ "block.mi_mod.lamp_wave_andon": "Andon de las olas",
+ "block.mi_mod.lamp_ornate": "Linterna ornamentada",
+ "block.mi_mod.lamp_tripod": "Lámpara de copa con trípode",
+ "station.mi_mod.lamp": "Lámpara — muévela con el modo editor (C)"
 }

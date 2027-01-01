@@ -58,5 +58,21 @@
  "key.mi_mod.rotate": "Girar mueble",
  "editor.mi_mod.no_turn": "No hay espacio para girarlo ahí: muévelo un poco",
  "station.mi_mod.bunk": "Cama — clic derecho para descansar",
- "entity.mi_mod.samurai_ship.top_first": "Primero quita el cofre de encima"
+ "entity.mi_mod.samurai_ship.top_first": "Primero quita el cofre de encima",
+ "block.mi_mod.lamp_chochin": "Chochin paper lantern",
+ "block.mi_mod.lamp_hanging_square": "Square plum lantern",
+ "block.mi_mod.lamp_cage": "Round cage lantern",
+ "block.mi_mod.lamp_hexagonal": "Hexagonal roofed lantern",
+ "block.mi_mod.lamp_shoji": "Shoji box lamp",
+ "block.mi_mod.lamp_flared": "Plum floor lamp",
+ "block.mi_mod.lamp_pagoda": "Bronze pagoda lantern",
+ "block.mi_mod.lamp_andon": "Lattice andon",
+ "block.mi_mod.lamp_post": "Post lantern",
+ "block.mi_mod.lamp_toro": "Pedestal pagoda lantern",
+ "block.mi_mod.lamp_banner": "Sun and waves banner",
+ "block.mi_mod.lamp_plum_chochin": "Standing plum chochin",
+ "block.mi_mod.lamp_wave_andon": "Wave andon",
+ "block.mi_mod.lamp_ornate": "Ornate lantern",
+ "block.mi_mod.lamp_tripod": "Tripod cup lamp",
+ "station.mi_mod.lamp": "Lamp (editor: C to move it)"
 }

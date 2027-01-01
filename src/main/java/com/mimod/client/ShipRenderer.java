@@ -18,7 +18,6 @@ import org.joml.Matrix4f;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 /** Dibuja el casco (malla propia) y las velas y banderas simuladas. */
 public class ShipRenderer extends EntityRenderer<SamuraiShip> {
@@ -47,7 +46,6 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         final Map<Integer, FishingLine> lines = new java.util.HashMap<>();
     }
 
-    private final Map<SamuraiShip, Rig> rigs = new WeakHashMap<>();
 
     public ShipRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -77,6 +75,15 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
         Meshes.draw(out, pose, "hull", light);
 
+        // con faroles en cubierta, la cubierta se ve iluminada
+        for (com.mimod.ship.ShipModule m : ship.modules()) {
+            if (m.type.lamp && m.level == 0) {
+                light = net.minecraft.client.renderer.LightTexture.pack(
+                        Math.max(net.minecraft.client.renderer.LightTexture.block(light), 11),
+                        net.minecraft.client.renderer.LightTexture.sky(light));
+                break;
+            }
+        }
         Rig rig = update(ship);
         for (int n = 0; n < rig.cloths.length; n++) {
             float[] area = n < 3 ? SAIL : n < 6 ? PENNANT : FLAG;
@@ -107,6 +114,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         if (entityRenderDispatcher.distanceToSqr(ship) < 48 * 48) {
             Meshes.draw(props, pose, "props", light);
             furniture(ship, rig, props, pose, partialTick, light, lamps, aboard);
+            lanterns(ship, buffers, pose, light, lamps, aboard);
         }
         outlines(ship, buffers, pose);
         pose.popPose();
@@ -165,7 +173,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         boolean mine = ghost != null && ghost.ship() == ship;
         for (com.mimod.ship.ShipModule m : ship.modules()) {
             if (mine && ghost.moving() == m.id) continue;     // se esta moviendo
-            if (m.level > 0 && !aboard) continue;
+            if (m.type.lamp || (m.level > 0 && !aboard)) continue;
             module(out, pose, m.type, m.x, m.z, m.rot, m.level, m.level > 0 ? lamps : light);
             if (m.type != com.mimod.furniture.Furniture.FISHER) continue;
 
@@ -180,7 +188,32 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             line.update(tip, water, m.shownState, m.shownProgress, ship.tickCount, drift);
             line.draw(out, pose, partialTick, light);
         }
-        if (mine) module(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), ghost.level() > 0 ? lamps : light);
+        if (mine && !ghost.type().lamp) module(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), ghost.level() > 0 ? lamps : light);
+    }
+
+    /** Las lamparas usan su propia textura, por eso se dibujan aparte. */
+    private void lanterns(SamuraiShip ship, MultiBufferSource buffers, PoseStack pose, int light, int below,
+                          boolean aboard) {
+        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.LAMPS));
+        ShipControls.Ghost ghost = ShipControls.ghost;
+        boolean mine = ghost != null && ghost.ship() == ship;
+        for (com.mimod.ship.ShipModule m : ship.modules()) {
+            if (!m.type.lamp || (mine && ghost.moving() == m.id) || (m.level > 0 && !aboard)) continue;
+            lantern(out, pose, m.type, m.x, m.z, m.rot, m.level, m.level > 0 ? below : light);
+        }
+        if (mine && ghost.type().lamp) {
+            lantern(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), light);
+        }
+    }
+
+    private void lantern(VertexConsumer out, PoseStack pose, com.mimod.furniture.Furniture type,
+                         float x, float z, int rot, int level, int light) {
+        pose.pushPose();
+        pose.translate(x, com.mimod.ship.ShipLayout.floor(level, z), z);
+        pose.mulPose(Axis.YP.rotationDegrees(rot * 90));
+        Meshes.draw(out, pose, type.mesh, light);
+        Meshes.draw(out, pose, type.mesh + "_glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
+        pose.popPose();
     }
 
     private void box(MultiBufferSource buffers, PoseStack pose, net.minecraft.world.phys.AABB box,
@@ -238,7 +271,8 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
     }
 
     private Rig update(SamuraiShip ship) {
-        Rig rig = rigs.computeIfAbsent(ship, s -> new Rig());
+        if (!(ship.clientRig instanceof Rig)) ship.clientRig = new Rig();
+        Rig rig = (Rig) ship.clientRig;
         if (rig.time == Integer.MIN_VALUE) {
             rig.time = ship.tickCount - 40;          // empieza ya inflada
             rig.furl = ship.sailsOpen() ? 0 : 1;

@@ -101,7 +101,7 @@ public final class ShipLayout {
         }
     }
 
-    public static final int MAX_MODULES = 40;
+    public static final int MAX_MODULES = 64;
 
     /** Si un mueble cabe ahi: dentro del barco y sin chocar con nada. */
     public static boolean canPlace(List<ShipModule> modules, Furniture type, double x, double z, int rot, int level, int ignore) {

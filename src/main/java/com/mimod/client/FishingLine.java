@@ -26,7 +26,7 @@ final class FishingLine {
      * @param drift empuje hacia atras cuando el barco avanza
      */
     void update(Vec3 tip, double water, int state, int progress, int now, double drift) {
-        if (!started || Math.abs(tip.x - pos[0][0]) + Math.abs(tip.z - pos[0][2]) > 1) {
+        if (!started || now < time - 1 || Math.abs(tip.x - pos[0][0]) + Math.abs(tip.z - pos[0][2]) > 1) {
             started = true;                 // nuevo o movido de sitio: empieza recogido
             length = 0.4;
             time = now - 1;

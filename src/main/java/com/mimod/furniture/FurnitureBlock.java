@@ -56,6 +56,7 @@ public class FurnitureBlock extends BaseEntityBlock {
             case WORKBENCH -> turned ? Block.box(2, 0, -3, 14, 12, 19) : Block.box(-3, 0, 2, 19, 12, 14);
             case OVEN -> Block.box(-1, 0, -1, 17, 18, 17);
             case FISHER -> Block.box(3, 0, 3, 13, 13, 13);
+            default -> Block.box(2, 0, 2, 14, 16, 14);
         };
     }
 
