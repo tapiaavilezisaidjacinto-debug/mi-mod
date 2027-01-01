@@ -92,11 +92,13 @@
   "item.mi_mod.part_anchor": "Ancla",
   "tooltip.mi_mod.part_needed": "El barco necesita %s",
   "container.mi_mod.workshop": "Piezas del barco",
-  "entity.mi_mod.samurai_ship.site": "Obra empezada: clava los tablones del casco con el plano contigo",
+  "entity.mi_mod.samurai_ship.site": "Obra empezada: clava los tablones del casco con el plano contigo (clic derecho con la mano libre para subir)",
   "entity.mi_mod.samurai_ship.too_close": "Ya hay un barco muy cerca",
   "entity.mi_mod.samurai_ship.need_plan": "Necesitas llevar el plano del barco para poner piezas",
   "entity.mi_mod.samurai_ship.later": "Esa pieza se coloca en una etapa que todavía no está disponible",
-  "entity.mi_mod.samurai_ship.plank": "Puestos: %s de %s de esta pieza · casco %s/%s",
-  "entity.mi_mod.samurai_ship.hull_done": "¡Casco terminado! La cubierta llega en la próxima actualización",
-  "tooltip.mi_mod.blueprint": "Clic derecho en el agua para empezar a construir el barco"
+  "entity.mi_mod.samurai_ship.plank": "Puestas: %s de %s de esta pieza · barco %s/%s",
+  "entity.mi_mod.samurai_ship.hull_done": "¡Casco terminado! Ahora la cubierta, la escalera y la popa",
+  "tooltip.mi_mod.blueprint": "Clic derecho en el agua para empezar a construir el barco",
+  "entity.mi_mod.samurai_ship.deck_done": "¡Cubierta y popa terminadas! Los mástiles llegan en la próxima actualización",
+  "entity.mi_mod.samurai_ship.hull_first": "Primero termina el casco"
 }

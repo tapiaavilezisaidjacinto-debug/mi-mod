@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.mimod'
-version = '2.14.0'
+version = '2.15.0'
 base { archivesName = 'katana-mod-1.20.1' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 

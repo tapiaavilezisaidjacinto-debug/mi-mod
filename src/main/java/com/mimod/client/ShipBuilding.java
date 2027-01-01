@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
@@ -42,7 +43,7 @@ public final class ShipBuilding {
     private static final double REACH = 12;
 
     /** Vertices (8 numeros cada uno) y lineas de la silueta (6 numeros cada una), en medidas del modelo. */
-    private record Plank(float[] quads, float[] lines) {}
+    private record Plank(float[] quads, float[] lines, boolean teak, AABB box) {}
 
     private static List<Plank> planks;
     private static SamuraiShip aimedShip;
@@ -55,13 +56,14 @@ public final class ShipBuilding {
         ResourceLocation file = new ResourceLocation("mi_mod", "ship/planks.txt");
         try (BufferedReader reader = Minecraft.getInstance().getResourceManager().openAsReader(file)) {
             String line;
-            boolean started = false;
+            boolean started = false, teak = false;
             while (true) {
                 line = reader.readLine();
                 if (line == null || line.startsWith("#")) {
-                    if (started) all.add(new Plank(array(quads), array(lines)));
+                    if (started) all.add(new Plank(array(quads), array(lines), teak, bounds(quads)));
                     if (line == null) break;
                     started = true;
+                    teak = line.startsWith("#p");
                     quads.clear();
                     lines.clear();
                     continue;
@@ -78,6 +80,24 @@ public final class ShipBuilding {
         }
         planks = all;
         return planks;
+    }
+
+    private static AABB bounds(List<Float> v) {
+        double x0 = 1.0E9, y0 = 1.0E9, z0 = 1.0E9, x1 = -1.0E9, y1 = -1.0E9, z1 = -1.0E9;
+        for (int i = 0; i + 8 <= v.size(); i += 8) {
+            x0 = Math.min(x0, v.get(i));
+            y0 = Math.min(y0, v.get(i + 1));
+            z0 = Math.min(z0, v.get(i + 2));
+            x1 = Math.max(x1, v.get(i));
+            y1 = Math.max(y1, v.get(i + 1));
+            z1 = Math.max(z1, v.get(i + 2));
+        }
+        return new AABB(x0, y0, z0, x1, y1, z1);
+    }
+
+    /** Piezas finitas, a las que cuesta apuntar: valen con pasar cerca. */
+    private static boolean thin(ShipPart part) {
+        return part == ShipPart.POST || part == ShipPart.HANDRAIL || part == ShipPart.STEP || part == ShipPart.STRINGER;
     }
 
     private static float[] array(List<Float> list) {
@@ -130,6 +150,15 @@ public final class ShipBuilding {
             for (int i = 0; i < planks().size() && i < HullPlanks.COUNT; i++) {
                 if (HullPlanks.part(i) != part || !HullPlanks.free(placed, i)) continue;
                 float[] q = planks().get(i).quads;
+                if (thin(part)) {
+                    var near = planks().get(i).box.inflate(0.08).clip(from, from.add(look.scale(best)));
+                    if (near.isPresent()) {
+                        best = near.get().distanceTo(from);
+                        aimed = i;
+                        aimedShip = ship;
+                    }
+                    continue;
+                }
                 for (int at = 0; at + 32 <= q.length; at += 32) {
                     Vec3 a = point(q, at), b = point(q, at + 8), c = point(q, at + 16), d = point(q, at + 24);
                     double t = Math.min(hit(from, look, a, b, c), hit(from, look, a, c, d));
@@ -161,8 +190,12 @@ public final class ShipBuilding {
             if (!ship.building()) continue;
             if (!hasPlan(player)) {
                 player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.need_plan"), true);
-            } else if (part != ShipPart.HULL && part != ShipPart.BOW && part != ShipPart.STERN) {
+            } else if (part == ShipPart.MAST || part == ShipPart.SAIL || part == ShipPart.FLAG
+                    || part == ShipPart.WHEEL || part == ShipPart.ANCHOR) {
                 player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.later"), true);
+            } else if (part != ShipPart.HULL && part != ShipPart.BOW && part != ShipPart.STERN
+                    && !HullPlanks.hullDone(ship.planks())) {
+                player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.hull_first"), true);
             }
         }
     }
@@ -190,10 +223,19 @@ public final class ShipBuilding {
         pose.pushPose();
         pose.scale(ShipLayout.SCALE, ShipLayout.SCALE, ShipLayout.SCALE);
 
-        VertexConsumer solid = buffers.getBuffer(RenderType.entityCutoutNoCull(texture));
-        Meshes.draw(solid, pose, "frame", light);
-        for (int i = 0; i < count; i++) {
-            if (HullPlanks.has(placed, i)) draw(solid, pose, all.get(i).quads, 255, 255, 255, 255, light);
+        boolean hull = HullPlanks.hullDone(placed);
+        // dos texturas: la del casco y, para los escalones, la de los muebles
+        for (boolean teak : new boolean[]{false, true}) {
+            VertexConsumer solid = buffers.getBuffer(RenderType.entityCutoutNoCull(teak ? Meshes.PROPS : texture));
+            if (!teak) {
+                Meshes.draw(solid, pose, "frame", light);
+                if (hull) Meshes.draw(solid, pose, "floor", light);
+            }
+            for (int i = 0; i < count; i++) {
+                if (all.get(i).teak == teak && HullPlanks.has(placed, i)) {
+                    draw(solid, pose, all.get(i).quads, 255, 255, 255, 255, light);
+                }
+            }
         }
 
         ShipPart part = player == null ? null : heldPart(player);
@@ -202,21 +244,28 @@ public final class ShipBuilding {
         if (plan) {
             // silueta verde: donde puede ir la pieza que llevas; la que miras, mas fuerte
             if (part != null) {
-                VertexConsumer ghost = buffers.getBuffer(RenderType.entityTranslucent(texture));
-                for (int i = 0; i < count; i++) {
-                    if (HullPlanks.part(i) != part || !HullPlanks.free(placed, i)) continue;
-                    boolean look = ship == aimedShip && i == aimed;
-                    draw(ghost, pose, all.get(i).quads, look ? 150 : 60, 255, look ? 150 : 90,
-                            look ? 215 : 95, LightTexture.FULL_BRIGHT);
+                for (boolean teak : new boolean[]{false, true}) {
+                    VertexConsumer ghost = buffers.getBuffer(RenderType.entityTranslucent(teak ? Meshes.PROPS : texture));
+                    for (int i = 0; i < count; i++) {
+                        if (all.get(i).teak != teak || HullPlanks.part(i) != part || !HullPlanks.free(placed, i)) continue;
+                        boolean look = ship == aimedShip && i == aimed;
+                        draw(ghost, pose, all.get(i).quads, look ? 150 : 60, 255, look ? 150 : 90,
+                                look ? 215 : 95, LightTexture.FULL_BRIGHT);
+                    }
                 }
             }
             // el plano: todo lo que falta, en lineas
             VertexConsumer lines = buffers.getBuffer(RenderType.lines());
             for (int i = 0; i < count; i++) {
-                if (HullPlanks.has(placed, i)) continue;
+                if (HullPlanks.has(placed, i) || i >= HullPlanks.HULL && !hull) continue;
                 boolean next = part != null && HullPlanks.part(i) == part && HullPlanks.free(placed, i);
                 outline(lines, pose, all.get(i).lines, next ? 0.35F : 0.55F, next ? 1.0F : 0.8F,
                         next ? 0.4F : 1.0F, next ? 1.0F : 0.45F);
+            }
+            // un marco alrededor de la pieza que vas a poner
+            if (ship == aimedShip && aimed >= 0 && aimed < count) {
+                net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, lines,
+                        all.get(aimed).box.inflate(0.01), 0.4F, 1.0F, 0.4F, 1.0F);
             }
         }
         pose.popPose();

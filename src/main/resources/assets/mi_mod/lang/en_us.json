@@ -92,11 +92,13 @@
   "item.mi_mod.part_anchor": "Anchor",
   "tooltip.mi_mod.part_needed": "The ship needs %s",
   "container.mi_mod.workshop": "Ship parts",
-  "entity.mi_mod.samurai_ship.site": "Shipyard started: nail the hull planks with the blueprint on you",
+  "entity.mi_mod.samurai_ship.site": "Shipyard started: nail the hull planks with the blueprint on you (empty-hand right-click to climb aboard)",
   "entity.mi_mod.samurai_ship.too_close": "There is already a ship too close",
   "entity.mi_mod.samurai_ship.need_plan": "You need the ship blueprint to place pieces",
   "entity.mi_mod.samurai_ship.later": "That piece belongs to a stage that is not available yet",
-  "entity.mi_mod.samurai_ship.plank": "Placed: %s of %s of this piece · hull %s/%s",
-  "entity.mi_mod.samurai_ship.hull_done": "Hull finished! The deck comes in the next update",
-  "tooltip.mi_mod.blueprint": "Right-click on water to start building the ship"
+  "entity.mi_mod.samurai_ship.plank": "Placed: %s of %s of this piece · ship %s/%s",
+  "entity.mi_mod.samurai_ship.hull_done": "Hull finished! Now the deck, stairs and stern",
+  "tooltip.mi_mod.blueprint": "Right-click on water to start building the ship",
+  "entity.mi_mod.samurai_ship.deck_done": "Deck and stern finished! Masts come in the next update",
+  "entity.mi_mod.samurai_ship.hull_first": "Finish the hull first"
 }

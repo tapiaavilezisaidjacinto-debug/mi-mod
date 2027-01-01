@@ -139,6 +139,7 @@ public class SamuraiShip extends Entity {
         Vec3 at = toWorld(new Vec3(c[0], c[1], c[2]));
         if (!held.is(KatanaMod.partItem(part)) || !HullPlanks.free(placed, index)
                 || player.getEyePosition().distanceToSqr(at) > 16 * 16) return;
+        boolean hadHull = HullPlanks.hullDone(placed);
         placed[index >> 6] |= 1L << (index & 63);
         setPlanks(placed);
         if (!player.getAbilities().instabuild) held.shrink(1);
@@ -148,6 +149,9 @@ public class SamuraiShip extends Entity {
             if (HullPlanks.has(placed, i)) total++;
         }
         if (total == HullPlanks.COUNT) {
+            sound(SoundEvents.PLAYER_LEVELUP, at);
+            say(player, "deck_done");
+        } else if (!hadHull && HullPlanks.hullDone(placed)) {
             sound(SoundEvents.PLAYER_LEVELUP, at);
             say(player, "hull_done");
         } else {
@@ -323,7 +327,7 @@ public class SamuraiShip extends Entity {
             setYRot(entityData.get(YAW));
         }
         if (!afloat || tickCount % 10 == 1) afloat = waterSurface(getX(), getZ()) != null;
-        if (!building()) carry();
+        carry();
         if (level().isClientSide && tickCount % 7 == 0) {   // humo del horno
             for (ShipModule m : modules()) {
                 if (m.type != Furniture.OVEN) continue;
@@ -436,7 +440,6 @@ public class SamuraiShip extends Entity {
 
     /** Objetos sueltos: se acomodan cuando ya todo se movio, para que no resbalen ni tiemblen. */
     public void settleLoose() {
-        if (building()) return;
         AABB area = new AABB(position(), position()).inflate(15, 0, 15).expandTowards(0, 12, 0);
         for (Entity entity : level().getEntities(this, area,
                 e -> e instanceof ItemEntity || e instanceof ExperienceOrb)) {
@@ -456,7 +459,10 @@ public class SamuraiShip extends Entity {
     }
 
     public void support(Entity entity) {
-        if (building()) return;
+        if (building()) {
+            standOnWork(entity);
+            return;
+        }
         double[] before = cargo.remove(entity);
         // los objetos no se arrastran en el cliente: su sitio lo manda el servidor,
         // si no, se verian donde no estan y no se podrian recoger
@@ -556,6 +562,55 @@ public class SamuraiShip extends Entity {
         entity.setPos(toWorld(new Vec3(x, y + sway(x, z), z)));
         if (loose && !level().isClientSide) entity.hasImpulse = true;    // enviar la posicion ya
         cargo.put(entity, new double[]{getX(), getY(), getZ(), getYRot()});
+    }
+
+    /** En la obra solo es solido lo que ya se clavo: cubierta, escalones y el piso de la bodega. */
+    private void standOnWork(Entity entity) {
+        cargo.remove(entity);
+        Vec3 p = toLocal(entity.position());
+        long[] placed = planks();
+        double y = p.y, before = Math.max(y, entity.yOld - getY()), floor = Double.NaN;
+        for (float[] f : HullPlanks.FLOORS) {
+            if (!HullPlanks.has(placed, (int) f[0]) || p.x < f[1] || p.x > f[2] || p.z < f[3] || p.z > f[4]) continue;
+            double top = f[5] < 0 ? ShipLayout.deck(p.z) : f[5];
+            // se sube un escalon o se cae encima; desde abajo no se salta al piso de arriba
+            if ((top <= y + 0.6 || before >= top - 0.05) && (Double.isNaN(floor) || top > floor)) floor = top;
+        }
+        if (Double.isNaN(floor) && HullPlanks.hullDone(placed) && p.z > ShipLayout.HOLD_STERN && p.z < ShipLayout.HOLD_BOW
+                && Math.abs(p.x) < ShipLayout.holdHalf(p.z) && y < ShipLayout.deck(p.z) - 0.6
+                && before >= ShipLayout.HOLD_FLOOR - 0.8) {
+            floor = ShipLayout.HOLD_FLOOR;
+        }
+        Vec3 motion = entity.getDeltaMovement();
+        boolean item = entity instanceof ItemEntity;
+        if (Double.isNaN(floor) || motion.y > (item ? 0.1 : 0) || y > floor + 0.02) return;
+        double grip = item ? 0 : 1;
+        entity.setDeltaMovement(motion.x * grip, 0, motion.z * grip);
+        entity.setOnGround(true);
+        entity.fallDistance = 0;
+        entity.setPos(toWorld(new Vec3(p.x, floor, p.z)));
+        if ((item || entity instanceof ExperienceOrb) && !level().isClientSide) entity.hasImpulse = true;
+        cargo.put(entity, new double[]{getX(), getY(), getZ(), getYRot()});
+    }
+
+    /** Clic derecho en la obra con la mano libre: subir a lo que ya esta construido. */
+    private InteractionResult climb(Player player) {
+        long[] placed = planks();
+        Vec3 here = toLocal(player.position()), to = null;
+        for (float[] f : HullPlanks.FLOORS) {
+            if (f[5] >= 0 || !HullPlanks.has(placed, (int) f[0])) continue;
+            double x = (f[1] + f[2]) / 2, z = (f[3] + f[4]) / 2;
+            Vec3 at = new Vec3(x, ShipLayout.deck(z) + 0.1, z);
+            if (to == null || at.distanceToSqr(here) < to.distanceToSqr(here)) to = at;
+        }
+        if (to == null && HullPlanks.hullDone(placed)) to = new Vec3(1.0, ShipLayout.HOLD_FLOOR + 0.1, -3);
+        if (to == null) return InteractionResult.PASS;
+        if (!level().isClientSide) {
+            Vec3 at = toWorld(to);
+            player.teleportTo(at.x, at.y, at.z);
+            player.fallDistance = 0;
+        }
+        return InteractionResult.sidedSuccess(level().isClientSide);
     }
 
     /** Quien viene de fuera (nadando) choca con el casco antes de entrar en el. */
@@ -693,7 +748,9 @@ public class SamuraiShip extends Entity {
     /** Clic derecho en el casco (desde el agua o un muelle): subir a bordo. */
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
-        if (building()) return InteractionResult.PASS;
+        if (building()) {
+            return player.getItemInHand(hand).isEmpty() ? climb(player) : InteractionResult.PASS;
+        }
         Vec3 p = toLocal(player.position());
         if (p.y > 1.0 && Math.abs(p.x) < ShipLayout.halfWidth(p.z)) return InteractionResult.PASS;   // ya esta a bordo
         if (!level().isClientSide) {
