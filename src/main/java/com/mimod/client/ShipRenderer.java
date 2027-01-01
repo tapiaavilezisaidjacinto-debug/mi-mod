@@ -77,7 +77,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
 
         // con faroles en cubierta, la cubierta se ve iluminada
         for (com.mimod.ship.ShipModule m : ship.modules()) {
-            if (m.type.lamp && m.level == 0) {
+            if (m.type.lamp && m.lit && m.level == 0) {
                 light = net.minecraft.client.renderer.LightTexture.pack(
                         Math.max(net.minecraft.client.renderer.LightTexture.block(light), 11),
                         net.minecraft.client.renderer.LightTexture.sky(light));
@@ -104,17 +104,19 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         int lamps = net.minecraft.client.renderer.LightTexture.pack(
                 Math.max(net.minecraft.client.renderer.LightTexture.block(light), 11),
                 net.minecraft.client.renderer.LightTexture.sky(light));
-        if (aboard) {
-            Meshes.draw(buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), pose, "hold", lamps);
-            props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
-            Meshes.draw(props, pose, "hold_props", lamps);
+        // la bodega se dibuja siempre: por la escotilla se ve desde lejos y desde arriba
+        boolean near = entityRenderDispatcher.distanceToSqr(ship) < 48 * 48;
+        Meshes.draw(buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), pose, "hold", aboard ? lamps : light);
+        props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
+        if (near) {
+            Meshes.draw(props, pose, "hold_props", aboard ? lamps : light);
             Meshes.draw(props, pose, "hold_glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
         }
         // los muebles solo se dibujan de cerca, para no gastar rendimiento
-        if (entityRenderDispatcher.distanceToSqr(ship) < 48 * 48) {
+        if (near) {
             Meshes.draw(props, pose, "props", light);
-            furniture(ship, rig, props, pose, partialTick, light, lamps, aboard);
-            lanterns(ship, buffers, pose, light, lamps, aboard);
+            furniture(ship, rig, props, pose, partialTick, light, lamps, true);
+            lanterns(ship, buffers, pose, light, lamps);
         }
         outlines(ship, buffers, pose);
         pose.popPose();
@@ -191,28 +193,29 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         if (mine && !ghost.type().lamp) module(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), ghost.level() > 0 ? lamps : light);
     }
 
-    /** Las lamparas usan su propia textura, por eso se dibujan aparte. */
-    private void lanterns(SamuraiShip ship, MultiBufferSource buffers, PoseStack pose, int light, int below,
-                          boolean aboard) {
-        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.LAMPS));
+    /** Las lamparas usan su propia textura (prendida o apagada), por eso se dibujan aparte. */
+    private void lanterns(SamuraiShip ship, MultiBufferSource buffers, PoseStack pose, int light, int below) {
         ShipControls.Ghost ghost = ShipControls.ghost;
         boolean mine = ghost != null && ghost.ship() == ship;
-        for (com.mimod.ship.ShipModule m : ship.modules()) {
-            if (!m.type.lamp || (mine && ghost.moving() == m.id) || (m.level > 0 && !aboard)) continue;
-            lantern(out, pose, m.type, m.x, m.z, m.rot, m.level, m.level > 0 ? below : light);
-        }
-        if (mine && ghost.type().lamp) {
-            lantern(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), light);
+        for (boolean lit : new boolean[]{true, false}) {
+            VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(lit ? Meshes.LAMPS : Meshes.LAMPS_OFF));
+            for (com.mimod.ship.ShipModule m : ship.modules()) {
+                if (!m.type.lamp || m.lit != lit || (mine && ghost.moving() == m.id)) continue;
+                lantern(out, pose, m.type, m.x, m.z, m.rot, m.level, m.level > 0 ? below : light, lit);
+            }
+            if (!lit && mine && ghost.type().lamp) {
+                lantern(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), light, false);
+            }
         }
     }
 
     private void lantern(VertexConsumer out, PoseStack pose, com.mimod.furniture.Furniture type,
-                         float x, float z, int rot, int level, int light) {
+                         float x, float z, int rot, int level, int light, boolean lit) {
         pose.pushPose();
         pose.translate(x, com.mimod.ship.ShipLayout.floor(level, z), z);
         pose.mulPose(Axis.YP.rotationDegrees(rot * 90));
         Meshes.draw(out, pose, type.mesh, light);
-        Meshes.draw(out, pose, type.mesh + "_glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
+        Meshes.draw(out, pose, type.mesh + "_glow", lit ? net.minecraft.client.renderer.LightTexture.FULL_BRIGHT : light);
         pose.popPose();
     }
 

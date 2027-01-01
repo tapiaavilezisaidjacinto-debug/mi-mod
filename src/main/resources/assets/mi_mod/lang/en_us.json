@@ -74,5 +74,5 @@
  "block.mi_mod.lamp_wave_andon": "Wave andon",
  "block.mi_mod.lamp_ornate": "Ornate lantern",
  "block.mi_mod.lamp_tripod": "Tripod cup lamp",
- "station.mi_mod.lamp": "Lamp (editor: C to move it)"
+ "station.mi_mod.lamp": "Lamp — right click to light it"
 }

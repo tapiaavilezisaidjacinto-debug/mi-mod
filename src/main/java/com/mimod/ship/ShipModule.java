@@ -19,6 +19,7 @@ public class ShipModule {
     public int level;               // 0 cubierta, 1 bodega, 2 apilado en la bodega
     public final Storage storage;
     public final Fishing fishing = new Fishing();
+    public boolean lit;              // lamparas: prendida o apagada
     public int shownState, shownProgress;   // solo cliente
 
     public ShipModule(int id, Furniture type, float x, float z, int rot, int level) {
@@ -61,6 +62,7 @@ public class ShipModule {
         tag.putFloat("z", z);
         tag.putInt("rot", rot);
         tag.putInt("lv", level);
+        tag.putBoolean("on", lit);
         return tag;
     }
 
@@ -69,7 +71,9 @@ public class ShipModule {
         for (Furniture f : Furniture.values()) {
             if (f.name().equals(tag.getString("type"))) type = f;
         }
-        return new ShipModule(tag.getInt("id"), type, tag.getFloat("x"), tag.getFloat("z"), tag.getInt("rot"),
+        ShipModule module = new ShipModule(tag.getInt("id"), type, tag.getFloat("x"), tag.getFloat("z"), tag.getInt("rot"),
                 Math.max(0, Math.min(2, tag.getInt("lv"))));
+        module.lit = tag.getBoolean("on");
+        return module;
     }
 }

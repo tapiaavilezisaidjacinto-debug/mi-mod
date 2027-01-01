@@ -89,7 +89,6 @@ public final class ShipControls {
             }
             for (ShipModule m : ship.modules()) {
                 if ((m.level > 0) != below) continue;
-                if (m.type.lamp && !editing) continue;    // son adorno: no estorban al hacer clic
                 AABB box = m.box();
                 if (m.type == Furniture.WORKBENCH && !editing) {   // arriba fabrica, al frente guarda
                     all.add(new Target(ship, null, m.id, 1, new AABB(box.minX, box.maxY - 0.14, box.minZ, box.maxX, box.maxY + 0.18, box.maxZ)));
@@ -104,7 +103,8 @@ public final class ShipControls {
                 var hit = box.clip(eye, eye.add(look.scale(5.0)));
                 if (hit.isPresent()) {
                     score = hit.get().distanceTo(eye);
-                } else {
+                } else if (target.module() < 0 || editing || !target.ship().module(target.module()).type.lamp) {
+                    // a las lamparas hay que apuntarles, para que no roben el clic
                     Vec3 to = box.getCenter().subtract(eye);
                     double distance = to.length();
                     double centered = distance > 0.01 ? to.dot(look) / distance : 1;

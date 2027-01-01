@@ -21,11 +21,12 @@ public final class ShipLocalPhysics {
     public static void onTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (event.phase != TickEvent.Phase.END || player == null || mc.isPaused()
-                || player.isPassenger() || player.isSpectator()) return;
+        if (event.phase != TickEvent.Phase.END || player == null || mc.isPaused()) return;
+        boolean walking = !player.isPassenger() && !player.isSpectator();
         for (SamuraiShip ship : player.level().getEntitiesOfClass(SamuraiShip.class,
-                player.getBoundingBox().inflate(16))) {
-            ship.support(player);
+                player.getBoundingBox().inflate(64))) {
+            ship.settleLoose();
+            if (walking && ship.distanceToSqr(player) < 24 * 24) ship.support(player);
         }
     }
 }

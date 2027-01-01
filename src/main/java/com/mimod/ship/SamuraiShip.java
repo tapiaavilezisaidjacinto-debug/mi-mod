@@ -346,9 +346,18 @@ public class SamuraiShip extends Entity {
             if (entity instanceof Player) {
                 // el jugador local se corrige al final del tick (ver ShipLocalPhysics)
                 if (entity instanceof ServerPlayer player) allowStanding(player);
-            } else if (!(entity instanceof LivingEntity) || !level().isClientSide) {
-                support(entity);    // los objetos tambien en el cliente, o se ven caer
+            } else if (entity instanceof LivingEntity && !level().isClientSide) {
+                support(entity);
             }
+        }
+    }
+
+    /** Objetos sueltos: se acomodan cuando ya todo se movio, para que no resbalen ni tiemblen. */
+    public void settleLoose() {
+        AABB area = new AABB(position(), position()).inflate(15, 0, 15).expandTowards(0, 12, 0);
+        for (Entity entity : level().getEntities(this, area,
+                e -> e instanceof ItemEntity || e instanceof ExperienceOrb)) {
+            support(entity);
         }
     }
 
@@ -436,9 +445,12 @@ public class SamuraiShip extends Entity {
             entity.setDeltaMovement(motion);
         }
         // si ya estaba a bordo, sigue pegado al piso cuando este baja
-        if (motion.y <= 0 && (y <= floor + 0.02 || (aboard && y - floor < 0.3))) {
+        boolean item = entity instanceof ItemEntity;
+        if (motion.y <= (item ? 0.1 : 0) && (y <= floor + 0.02 || (aboard && y - floor < 0.3))) {
             y = floor;
-            entity.setDeltaMovement(motion.x, 0, motion.z);
+            // un objeto en el piso se queda quieto donde cayo
+            double grip = item ? 0 : entity instanceof ExperienceOrb ? 0.6 : 1;
+            entity.setDeltaMovement(motion.x * grip, 0, motion.z * grip);
             entity.setOnGround(true);
             entity.fallDistance = 0;
         }
@@ -647,6 +659,11 @@ public class SamuraiShip extends Entity {
             case FISHER -> {
                 if (m.fishing.click(player, lineInWater(m))) syncLayout();
             }
+            default -> {    // lamparas
+                m.lit = !m.lit;
+                sound(m.lit ? SoundEvents.FLINTANDSTEEL_USE : SoundEvents.CANDLE_EXTINGUISH, at);
+                syncLayout();
+            }
         }
     }
 
@@ -734,7 +751,7 @@ public class SamuraiShip extends Entity {
     private void lights(ServerLevel server) {
         Map<BlockPos, Integer> wanted = new HashMap<>();
         for (ShipModule m : modules) {
-            if (!m.type.lamp || wanted.size() >= 12) continue;
+            if (!m.type.lamp || !m.lit || wanted.size() >= 12) continue;
             BlockPos pos = BlockPos.containing(toWorld(m.toShip(new Vec3(0, 1.0, 0))));
             wanted.merge(pos, m.type.light, Math::max);
         }

@@ -2,6 +2,8 @@ package com.mimod.furniture;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -22,15 +24,17 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public class LampBlock extends FurnitureBlock {
     public static final BooleanProperty HANGING = BlockStateProperties.HANGING;
 
+    public static final BooleanProperty LIT = BlockStateProperties.LIT;
+
     public LampBlock(Furniture type, Properties properties) {
         super(type, properties);
-        registerDefaultState(defaultBlockState().setValue(HANGING, false));
+        registerDefaultState(defaultBlockState().setValue(HANGING, false).setValue(LIT, false));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         super.createBlockStateDefinition(builder);
-        builder.add(HANGING);
+        builder.add(HANGING, LIT);
     }
 
     @Override
@@ -56,6 +60,12 @@ public class LampBlock extends FurnitureBlock {
     @Override
     public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
                                  InteractionHand hand, BlockHitResult hit) {
-        return InteractionResult.PASS;
+        if (!level.isClientSide) {
+            boolean lit = !state.getValue(LIT);
+            level.setBlock(pos, state.setValue(LIT, lit), 3);
+            level.playSound(null, pos, lit ? SoundEvents.FLINTANDSTEEL_USE : SoundEvents.CANDLE_EXTINGUISH,
+                    SoundSource.BLOCKS, 1.0F, 1.0F);
+        }
+        return InteractionResult.sidedSuccess(level.isClientSide);
     }
 }

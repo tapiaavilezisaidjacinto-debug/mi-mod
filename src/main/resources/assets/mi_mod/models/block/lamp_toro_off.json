@@ -1,0 +1,1 @@
+{"parent": "block/block", "loader": "forge:obj", "model": "mi_mod:models/block/lamp_toro_off.obj", "flip_v": true, "automatic_culling": false, "shade_quads": false, "ambientocclusion": false, "textures": {"particle": "mi_mod:block/lamps_off"}}

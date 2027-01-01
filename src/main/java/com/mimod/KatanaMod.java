@@ -80,7 +80,8 @@ public class KatanaMod {
         for (Furniture type : Furniture.values()) {
             if (!type.lamp) continue;
             RegistryObject<Block> block = BLOCKS.register(type.id, () -> new LampBlock(type, BlockBehaviour.Properties.of()
-                    .strength(0.8F).sound(SoundType.LANTERN).noOcclusion().lightLevel(state -> type.light)));
+                    .strength(0.8F).sound(SoundType.LANTERN).noOcclusion()
+                    .lightLevel(state -> state.getValue(LampBlock.LIT) ? type.light : 0)));
             ITEMS.register(type.id, () -> new BlockItem(block.get(), new Item.Properties()));
             FURNITURE_BLOCKS.put(type, block);
         }
