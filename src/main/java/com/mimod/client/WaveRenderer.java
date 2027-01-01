@@ -36,6 +36,7 @@ public final class WaveRenderer {
 
     private static final boolean[][] open = new boolean[SIZE][SIZE];
     private static final int[][] color = new int[SIZE][SIZE];
+    private static final int[][] lights = new int[SIZE][SIZE];
     private static int originX, originZ;
     private static long scanned = Long.MIN_VALUE;
     private static ClientLevel scannedLevel;
@@ -56,7 +57,10 @@ public final class WaveRenderer {
                 boolean water = level.getFluidState(pos).is(FluidTags.WATER) && level.getFluidState(pos).isSource();
                 pos.setY(sea + 1);
                 open[i][j] = water && level.getBlockState(pos).isAir();
-                if (open[i][j]) color[i][j] = BiomeColors.getAverageWaterColor(level, pos);
+                if (open[i][j]) {
+                    color[i][j] = BiomeColors.getAverageWaterColor(level, pos);
+                    lights[i][j] = LevelRenderer.getLightColor(level, pos);
+                }
             }
         }
     }
@@ -121,7 +125,7 @@ public final class WaveRenderer {
         pose.translate(-camera.x, -camera.y, -camera.z);
         Matrix4f matrix = pose.last().pose();
         Matrix3f normal = pose.last().normal();
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        org.joml.Vector3f look = event.getCamera().getLookVector();
 
         int[][] corners = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
         for (int i = 0; i <= SIZE; i++) {       // cada esquina se calcula una sola vez
@@ -131,14 +135,16 @@ public final class WaveRenderer {
         for (int i = 0; i < SIZE; i++) {
             for (int j = 0; j < SIZE; j++) {
                 if (!open[i][j]) continue;
+                // lo que queda a la espalda no se ve
+                double ax = originX + i + 0.5 - camera.x, az = originZ + j + 0.5 - camera.z;
+                if (ax * look.x() + (surface - camera.y) * look.y() + az * look.z() < -2.0) continue;
                 double total = 0;
                 for (int c = 0; c < 4; c++) {
                     h[c] = rise[i + corners[c][0]][j + corners[c][1]];
                     total += h[c];
                 }
                 if (total < 0.01) continue;
-                pos.set(originX + i, sea + 1, originZ + j);
-                int light = LevelRenderer.getLightColor(level, pos);
+                int light = lights[i][j];
                 int rgb = color[i][j];
                 for (int c = 0; c < 4; c++) {
                     // solo el color del agua: un poco mas oscuro en el valle, sin brillos ni espuma

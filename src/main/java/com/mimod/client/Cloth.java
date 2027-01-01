@@ -1,7 +1,6 @@
 package com.mimod.client;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Arrays;
 
 /**
  * Tela simulada: una malla de puntos con peso unidos por distancias fijas (integracion de Verlet).
@@ -11,8 +10,9 @@ final class Cloth {
     final int cols, rows;
     final float[][] pos, old, last, rest;
     private final boolean[] pinned;
-    private final List<int[]> links = new ArrayList<>();
-    private final List<Float> lengths = new ArrayList<>();
+    private int[] ends = new int[64];       // parejas de puntos unidos
+    private float[] lengths = new float[32];
+    private int count;
     private final boolean flag;
     private final float phase;
 
@@ -55,9 +55,14 @@ final class Cloth {
     private void link(int i, int j, int a, int b) {
         if (i >= cols || a >= cols || j >= rows || b >= rows) return;
         int p = j * cols + i, q = b * cols + a;
-        links.add(new int[]{p, q});
+        if (count == lengths.length) {
+            lengths = Arrays.copyOf(lengths, count * 2);
+            ends = Arrays.copyOf(ends, count * 4);
+        }
+        ends[count * 2] = p;
+        ends[count * 2 + 1] = q;
         float dx = rest[p][0] - rest[q][0], dy = rest[p][1] - rest[q][1], dz = rest[p][2] - rest[q][2];
-        lengths.add((float) Math.sqrt(dx * dx + dy * dy + dz * dz));
+        lengths[count++] = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     /** Un tick. furl: 0 = desplegada, 1 = recogida. */
@@ -86,10 +91,10 @@ final class Cloth {
             o[2] = z;
         }
         for (int pass = 0; pass < 6; pass++) {
-            for (int n = 0; n < links.size(); n++) {
-                int a = links.get(n)[0], b = links.get(n)[1];
+            for (int n = 0; n < count; n++) {
+                int a = ends[n * 2], b = ends[n * 2 + 1];
                 float[] p = pos[a], q = pos[b];
-                float length = lengths.get(n);
+                float length = lengths[n];
                 if (!flag && Math.abs(rest[a][1] - rest[b][1]) > 0.001F) {
                     float dy = Math.abs(rest[a][1] - rest[b][1]), dx = Math.abs(rest[a][0] - rest[b][0]);
                     length = (float) Math.hypot(dx, dy * squeeze);

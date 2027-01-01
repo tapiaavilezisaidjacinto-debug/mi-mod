@@ -179,7 +179,8 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         boolean mine = ghost != null && ghost.ship() == ship;
         for (com.mimod.ship.ShipModule m : ship.modules()) {
             if (mine && ghost.moving() == m.id) continue;     // se esta moviendo
-            if (m.type.lamp || (com.mimod.ship.ShipLayout.below(m.level) ? !aboard : inside)) continue;
+            if (m.type.lamp || (com.mimod.ship.ShipLayout.below(m.level) ? !aboard : inside)
+                    || (m.type != com.mimod.furniture.Furniture.FISHER && behind(ship, m))) continue;
             module(out, pose, m.type, m.x, m.z, m.rot, m.level, com.mimod.ship.ShipLayout.below(m.level) ? lamps : light);
             if (m.type != com.mimod.furniture.Furniture.FISHER) continue;
 
@@ -197,6 +198,14 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         if (mine && !ghost.type().lamp) module(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), ghost.level() > 0 ? lamps : light);
     }
 
+    /** Lo que queda detras de la camara no hace falta enviarlo a dibujar. */
+    private boolean behind(SamuraiShip ship, com.mimod.ship.ShipModule m) {
+        net.minecraft.world.phys.Vec3 to = ship.toWorld(m.toShip(net.minecraft.world.phys.Vec3.ZERO))
+                .subtract(entityRenderDispatcher.camera.getPosition());
+        org.joml.Vector3f look = entityRenderDispatcher.camera.getLookVector();
+        return to.x * look.x() + to.y * look.y() + to.z * look.z() < -3.0;
+    }
+
     /** Las lamparas usan su propia textura (prendida o apagada), por eso se dibujan aparte. */
     private void lanterns(SamuraiShip ship, MultiBufferSource buffers, PoseStack pose, int light, int below,
                           boolean aboard, boolean inside) {
@@ -206,7 +215,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(lit ? Meshes.LAMPS : Meshes.LAMPS_OFF));
             for (com.mimod.ship.ShipModule m : ship.modules()) {
                 if (!m.type.lamp || m.lit != lit || (mine && ghost.moving() == m.id)
-                        || (com.mimod.ship.ShipLayout.below(m.level) ? !aboard : inside)) continue;
+                        || (com.mimod.ship.ShipLayout.below(m.level) ? !aboard : inside) || behind(ship, m)) continue;
                 lantern(out, pose, m.type, m.x, m.z, m.rot, m.level, com.mimod.ship.ShipLayout.below(m.level) ? below : light, lit);
             }
             if (!lit && mine && ghost.type().lamp) {
