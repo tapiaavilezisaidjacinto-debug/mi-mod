@@ -61,14 +61,18 @@ public final class WaveRenderer {
         }
     }
 
-    private static java.util.List<SamuraiShip> ships = java.util.List.of();
+    private static final java.util.List<double[]> hulls = new java.util.ArrayList<>();
+
+    private static final double[][] rise = new double[SIZE + 1][SIZE + 1];   // altura de cada esquina
 
     /** Dentro de un barco no hay olas: taparian el piso de la bodega. */
     private static boolean inShip(double x, double z) {
-        for (SamuraiShip ship : ships) {
-            Vec3 p = ship.toLocal(new Vec3(x, ship.getY(), z));
-            if (p.z > ShipLayout.STERN - 0.8 && p.z < ShipLayout.BOW + 0.8
-                    && Math.abs(p.x) < ShipLayout.halfWidth(p.z) + 0.8) return true;
+        for (double[] ship : hulls) {       // x, z, seno, coseno
+            double dx = x - ship[0], dz = z - ship[1];
+            if (dx * dx + dz * dz > 200) continue;
+            double across = dx * ship[3] + dz * ship[2], along = -dx * ship[2] + dz * ship[3];
+            if (along > ShipLayout.STERN - 0.8 && along < ShipLayout.BOW + 0.8
+                    && Math.abs(across) < ShipLayout.halfWidth(along) + 0.8) return true;
         }
         return false;
     }
@@ -97,8 +101,12 @@ public final class WaveRenderer {
         if (camera.y < sea + 1 || camera.y > sea + 48) return;
 
         scan(level, (int) Math.floor(camera.x), (int) Math.floor(camera.z), sea);
-        ships = level.getEntitiesOfClass(SamuraiShip.class,
-                new net.minecraft.world.phys.AABB(camera, camera).inflate(48));
+        hulls.clear();
+        for (SamuraiShip ship : level.getEntitiesOfClass(SamuraiShip.class,
+                new net.minecraft.world.phys.AABB(camera, camera).inflate(48))) {
+            double yaw = Math.toRadians(ship.getYRot());
+            hulls.add(new double[]{ship.getX(), ship.getZ(), Math.sin(yaw), Math.cos(yaw)});
+        }
         double time = level.getGameTime() + event.getPartialTick();
         float strength = Waves.strength(level);
         double surface = sea + 8.0 / 9.0 + 0.012;
@@ -116,13 +124,16 @@ public final class WaveRenderer {
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
 
         int[][] corners = {{0, 0}, {0, 1}, {1, 1}, {1, 0}};
+        for (int i = 0; i <= SIZE; i++) {       // cada esquina se calcula una sola vez
+            for (int j = 0; j <= SIZE; j++) rise[i][j] = rise(i, j, camera, time, strength);
+        }
         double[] h = new double[4];
         for (int i = 0; i < SIZE; i++) {
             for (int j = 0; j < SIZE; j++) {
                 if (!open[i][j]) continue;
                 double total = 0;
                 for (int c = 0; c < 4; c++) {
-                    h[c] = rise(i + corners[c][0], j + corners[c][1], camera, time, strength);
+                    h[c] = rise[i + corners[c][0]][j + corners[c][1]];
                     total += h[c];
                 }
                 if (total < 0.01) continue;

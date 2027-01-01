@@ -93,30 +93,37 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
 
         VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
         if (ship.anchored()) rig.depth = seabed(ship);
-        anchor(props, pose, Mth.lerp(partialTick, rig.lastDrop, rig.drop), rig.depth, light);
-        winch(props, pose, 0, 10.0, Mth.lerp(partialTick, rig.lastWinch, rig.winch), light);
-        winch(props, pose, 1.7, 1.0, Mth.lerp(partialTick, rig.lastSailWinch, rig.sailWinch), light);
-        wheel(props, pose, Mth.lerp(partialTick, rig.lastWheel, rig.wheel), light);
-        // la bodega solo se dibuja si la camara esta en el barco (desde fuera no se ve)
         net.minecraft.world.phys.Vec3 eye = ship.toLocal(entityRenderDispatcher.camera.getPosition());
+        // desde dentro de la bodega no se ve nada de lo que hay en cubierta
+        boolean inside = Math.abs(eye.x) < com.mimod.ship.ShipLayout.holdHalf(eye.z) && eye.z > com.mimod.ship.ShipLayout.HOLD_STERN
+                && eye.z < com.mimod.ship.ShipLayout.HOLD_BOW && eye.y < com.mimod.ship.ShipLayout.deck(eye.z) - 0.5;
+        if (!inside) {
+            anchor(props, pose, Mth.lerp(partialTick, rig.lastDrop, rig.drop), rig.depth, light);
+            winch(props, pose, 0, 10.0, Mth.lerp(partialTick, rig.lastWinch, rig.winch), light);
+            winch(props, pose, 1.7, 1.0, Mth.lerp(partialTick, rig.lastSailWinch, rig.sailWinch), light);
+            wheel(props, pose, Mth.lerp(partialTick, rig.lastWheel, rig.wheel), light);
+        }
         boolean aboard = Math.abs(eye.x) < 6 && Math.abs(eye.z) < 13 && eye.y > -1 && eye.y < 10;
         // abajo los faroles dan luz aunque sea de noche
         int lamps = net.minecraft.client.renderer.LightTexture.pack(
                 Math.max(net.minecraft.client.renderer.LightTexture.block(light), 11),
                 net.minecraft.client.renderer.LightTexture.sky(light));
-        // la bodega se dibuja siempre: por la escotilla se ve desde lejos y desde arriba
+        // desde fuera solo se ve lo que hay bajo la escotilla; el resto solo estando en el barco
         boolean near = entityRenderDispatcher.distanceToSqr(ship) < 48 * 48;
-        Meshes.draw(buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), pose, "hold", aboard ? lamps : light);
-        props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
-        if (near) {
-            Meshes.draw(props, pose, "hold_props", aboard ? lamps : light);
+        if (aboard) {
+            Meshes.draw(buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), pose, "hold", lamps);
+            props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
+            Meshes.draw(props, pose, "hold_props", lamps);
             Meshes.draw(props, pose, "hold_glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
+        } else {
+            Meshes.drawHatch(buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), pose, "hold", light);
+            props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
         }
         // los muebles solo se dibujan de cerca, para no gastar rendimiento
         if (near) {
             Meshes.draw(props, pose, "props", light);
-            furniture(ship, rig, props, pose, partialTick, light, lamps, true);
-            lanterns(ship, buffers, pose, light, lamps);
+            furniture(ship, rig, props, pose, partialTick, light, lamps, aboard, inside);
+            lanterns(ship, buffers, pose, light, lamps, aboard, inside);
         }
         outlines(ship, buffers, pose);
         pose.popPose();
@@ -170,12 +177,12 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
     }
 
     private void furniture(SamuraiShip ship, Rig rig, VertexConsumer out, PoseStack pose, float partialTick, int light,
-                           int lamps, boolean aboard) {
+                           int lamps, boolean aboard, boolean inside) {
         ShipControls.Ghost ghost = ShipControls.ghost;
         boolean mine = ghost != null && ghost.ship() == ship;
         for (com.mimod.ship.ShipModule m : ship.modules()) {
             if (mine && ghost.moving() == m.id) continue;     // se esta moviendo
-            if (m.type.lamp || (m.level > 0 && !aboard)) continue;
+            if (m.type.lamp || (m.level > 0 ? !aboard : inside)) continue;
             module(out, pose, m.type, m.x, m.z, m.rot, m.level, m.level > 0 ? lamps : light);
             if (m.type != com.mimod.furniture.Furniture.FISHER) continue;
 
@@ -194,13 +201,15 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
     }
 
     /** Las lamparas usan su propia textura (prendida o apagada), por eso se dibujan aparte. */
-    private void lanterns(SamuraiShip ship, MultiBufferSource buffers, PoseStack pose, int light, int below) {
+    private void lanterns(SamuraiShip ship, MultiBufferSource buffers, PoseStack pose, int light, int below,
+                          boolean aboard, boolean inside) {
         ShipControls.Ghost ghost = ShipControls.ghost;
         boolean mine = ghost != null && ghost.ship() == ship;
         for (boolean lit : new boolean[]{true, false}) {
             VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(lit ? Meshes.LAMPS : Meshes.LAMPS_OFF));
             for (com.mimod.ship.ShipModule m : ship.modules()) {
-                if (!m.type.lamp || m.lit != lit || (mine && ghost.moving() == m.id)) continue;
+                if (!m.type.lamp || m.lit != lit || (mine && ghost.moving() == m.id)
+                        || (m.level > 0 ? !aboard : inside)) continue;
                 lantern(out, pose, m.type, m.x, m.z, m.rot, m.level, m.level > 0 ? below : light, lit);
             }
             if (!lit && mine && ghost.type().lamp) {

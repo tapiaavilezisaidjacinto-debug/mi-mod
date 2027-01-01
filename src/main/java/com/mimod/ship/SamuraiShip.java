@@ -358,12 +358,26 @@ public class SamuraiShip extends Entity {
         for (Entity entity : level().getEntities(this, area,
                 e -> e instanceof ItemEntity || e instanceof ExperienceOrb)) {
             support(entity);
+            if (!level().isClientSide && entity instanceof ItemEntity item && cargo.containsKey(item)) pickUp(item);
+        }
+    }
+
+    /** Sobre el barco, basta con estar al lado del objeto para recogerlo. */
+    private void pickUp(ItemEntity item) {
+        for (Player player : level().players()) {
+            if (item.isAlive() && player.isAlive() && !player.isSpectator()
+                    && player.getBoundingBox().inflate(1.1, 1.0, 1.1).intersects(item.getBoundingBox())) {
+                item.playerTouch(player);   // respeta la espera al soltarlo
+            }
         }
     }
 
     public void support(Entity entity) {
         double[] before = cargo.remove(entity);
-        if (before != null) {
+        // los objetos no se arrastran en el cliente: su sitio lo manda el servidor,
+        // si no, se verian donde no estan y no se podrian recoger
+        boolean loose = entity instanceof ItemEntity || entity instanceof ExperienceOrb;
+        if (before != null && !(loose && level().isClientSide)) {
             // mover con el barco lo que habia avanzado y girado
             float turn = net.minecraft.util.Mth.wrapDegrees(getYRot() - (float) before[3]);
             Vec3 offset = entity.position().subtract(before[0], before[1], before[2])
@@ -455,6 +469,7 @@ public class SamuraiShip extends Entity {
             entity.fallDistance = 0;
         }
         entity.setPos(toWorld(new Vec3(x, y + sway(x, z), z)));
+        if (loose && !level().isClientSide) entity.hasImpulse = true;    // enviar la posicion ya
         cargo.put(entity, new double[]{getX(), getY(), getZ(), getYRot()});
     }
 
