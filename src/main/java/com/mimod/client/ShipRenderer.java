@@ -112,8 +112,8 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         // el casco por dentro se dibuja siempre; si no, por la escotilla se veria el mar
         Meshes.draw(buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), pose, "hold", aboard ? lamps : light);
         props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
+        Meshes.draw(props, pose, "hold_props", aboard ? lamps : light);     // aqui va la escalera
         if (aboard) {
-            Meshes.draw(props, pose, "hold_props", lamps);
             Meshes.draw(props, pose, "hold_glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
         }
         // los muebles solo se dibujan de cerca, para no gastar rendimiento

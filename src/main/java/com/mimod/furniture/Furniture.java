@@ -12,7 +12,7 @@ public enum Furniture {
     LAMP_HANGING_SQUARE("lamp_hanging_square", 0.25, 1.07, 15, true),
     LAMP_CAGE("lamp_cage", 0.33, 1.05, 15, true),
     LAMP_HEXAGONAL("lamp_hexagonal", 0.35, 1.02, 15, true),
-    LAMP_SHOJI("lamp_shoji", 0.35, 1.19, 15, false),
+    LAMP_SHOJI("lamp_shoji", 0.35, 1.25, 15, true),
     LAMP_FLARED("lamp_flared", 0.39, 1.82, 15, false),
     LAMP_PAGODA("lamp_pagoda", 0.38, 1.07, 15, true),
     LAMP_ANDON("lamp_andon", 0.31, 1.91, 15, false),
