@@ -1,13 +1,15 @@
 package com.mimod.workshop;
 
-import com.mimod.KatanaMod;
 import net.minecraft.tags.ItemTags;
-import net.minecraft.world.Container;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 
-/** Compara la cuadricula de la mesa con las piezas del barco. */
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/** Los materiales de cada pieza del barco. */
 public final class ShipRecipes {
     private ShipRecipes() {}
 
@@ -27,39 +29,46 @@ public final class ShipRecipes {
         };
     }
 
-    /** Lo que sale con lo que hay en las 9 casillas; el dibujo puede estar en cualquier esquina. */
-    public static ItemStack result(Container grid) {
-        int left = 3, top = 3;
-        for (int i = 0; i < 9; i++) {
-            if (grid.getItem(i).isEmpty()) continue;
-            left = Math.min(left, i % 3);
-            top = Math.min(top, i / 3);
-        }
-        if (left == 3) return ItemStack.EMPTY;
-        for (ShipPart part : ShipPart.values()) {
-            if (matches(part, grid, left, top)) {
-                return new ItemStack(KatanaMod.partItem(part), part.output);
+    /** Cuanto hace falta de cada material. */
+    public static Map<Character, Integer> materials(ShipPart part) {
+        Map<Character, Integer> out = new LinkedHashMap<>();
+        for (String row : part.pattern) {
+            for (char key : row.toCharArray()) {
+                if (key != '.') out.merge(key, 1, Integer::sum);
             }
         }
-        return ItemStack.EMPTY;
+        return out;
     }
 
-    private static boolean matches(ShipPart part, Container grid, int left, int top) {
-        for (int row = 0; row < 3; row++) {
-            for (int col = 0; col < 3; col++) {
-                ItemStack stack = grid.getItem(row * 3 + col);
-                int r = row - top, c = col - left;
-                char key = r >= 0 && r < part.pattern.length && c >= 0 && c < part.pattern[r].length()
-                        ? part.pattern[r].charAt(c) : '.';
-                if (key == '.' ? !stack.isEmpty() : !ingredient(key).test(stack)) return false;
-            }
+    /** Cuanto de ese material lleva el jugador. */
+    public static int count(Inventory inventory, char key) {
+        Ingredient wanted = ingredient(key);
+        int n = 0;
+        for (ItemStack stack : inventory.items) {
+            if (wanted.test(stack)) n += stack.getCount();
         }
-        // que el dibujo entero quepa en la cuadricula
-        for (int r = 0; r < part.pattern.length; r++) {
-            for (int c = 0; c < part.pattern[r].length(); c++) {
-                if (part.pattern[r].charAt(c) != '.' && (r + top > 2 || c + left > 2)) return false;
-            }
+        return n;
+    }
+
+    public static boolean enough(Inventory inventory, ShipPart part) {
+        for (var need : materials(part).entrySet()) {
+            if (count(inventory, need.getKey()) < need.getValue()) return false;
         }
         return true;
+    }
+
+    public static void consume(Inventory inventory, ShipPart part) {
+        materials(part).forEach((key, amount) -> {
+            Ingredient wanted = ingredient(key);
+            int left = amount;
+            for (ItemStack stack : inventory.items) {
+                if (left > 0 && wanted.test(stack)) {
+                    int take = Math.min(left, stack.getCount());
+                    stack.shrink(take);
+                    left -= take;
+                }
+            }
+        });
+        inventory.setChanged();
     }
 }
