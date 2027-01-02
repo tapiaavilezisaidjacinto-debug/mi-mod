@@ -36,8 +36,20 @@ public class CustomFlagItem extends Item {
         return InteractionResultHolder.consume(stack);
     }
 
+    private static Component info(String key, Object value) {
+        return Component.translatable("item.mi_mod.custom_flag." + key, value).withStyle(ChatFormatting.AQUA);
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, Level level, List<Component> text, TooltipFlag flag) {
+        var tag = stack.getTag();
+        if (tag != null && FlagData.valid(tag.getByteArray("img"))) {
+            byte[] png = tag.getByteArray("img");     // el PNG dice su tamano en la cabecera
+            int w = (png[18] & 255) << 8 | png[19] & 255, h = (png[22] & 255) << 8 | png[23] & 255;
+            text.add(info("size_px", w + "x" + h));
+            text.add(info("pole", Component.translatable("gui.mi_mod.flag.pole." + tag.getInt("pole"))));
+            text.add(info("trim", Component.translatable("gui.mi_mod.flag." + (tag.getBoolean("trim") ? "yes" : "no"))));
+        }
         text.add(Component.translatable("item.mi_mod.custom_flag.hoist").withStyle(ChatFormatting.GOLD));
         text.add(Component.translatable("item.mi_mod.custom_flag.remove").withStyle(ChatFormatting.GRAY));
     }

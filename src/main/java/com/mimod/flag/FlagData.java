@@ -20,7 +20,7 @@ public final class FlagData {
         return w >= 4 && h >= 4 && w <= MAX_SIDE && h <= MAX_SIDE;
     }
 
-    public static CompoundTag create(byte[] png, float aspect, int wave, int material, int pole, boolean big) {
+    public static CompoundTag create(byte[] png, float aspect, int wave, int material, int pole, boolean big, boolean trim) {
         CompoundTag tag = new CompoundTag();
         tag.putByteArray("img", png);
         tag.putFloat("aspect", Math.max(0.4F, Math.min(2.5F, Float.isFinite(aspect) ? aspect : 1.5F)));
@@ -28,6 +28,7 @@ public final class FlagData {
         tag.putInt("mat", Math.max(0, Math.min(2, material)));
         tag.putInt("pole", Math.max(0, Math.min(2, pole)));
         tag.putBoolean("big", big);
+        tag.putBoolean("trim", trim);
         return tag;
     }
 

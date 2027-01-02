@@ -38,7 +38,7 @@ public final class FlagNetwork {
                 ServerPlayer player = context.get().getSender();
                 if (player == null || !(player.containerMenu instanceof FlagTableMenu menu)
                         || !menu.stillValid(player) || !FlagData.valid(m.png)) return;
-                menu.make(player, FlagData.create(m.png, m.aspect, m.wave, m.material, m.pole, m.big), m.trim);
+                menu.make(player, FlagData.create(m.png, m.aspect, m.wave, m.material, m.pole, m.big, m.trim), m.trim);
             });
             context.get().setPacketHandled(true);
         }

@@ -113,7 +113,7 @@ final class FlagImages {
         return switch (shape) {
             case 0 -> 0.5F;
             case 1 -> 1.5F;
-            case 2 -> 1.4F;
+            case 2 -> 1.0F;
             default -> Math.max(0.4F, Math.min(2.5F, source.getWidth() / (float) source.getHeight()));
         };
     }
@@ -122,7 +122,7 @@ final class FlagImages {
     static byte[] bake(BufferedImage source, boolean hd, int shape, int fit, boolean transparent, boolean vivid,
                        boolean trim) throws IOException {
         float aspect = aspect(source, shape);
-        int longest = hd ? 128 : 48, bits = vivid ? 5 : 8;
+        int longest = hd ? 128 : 64, bits = vivid ? 5 : 8;
         while (true) {
             int w = aspect >= 1 ? longest : Math.max(8, Math.round(longest * aspect));
             int h = aspect >= 1 ? Math.max(8, Math.round(longest / aspect)) : longest;
