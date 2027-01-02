@@ -70,6 +70,15 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         pose.translate(0, -com.mimod.ship.ShipLayout.DRAFT, 0);
         if (ship.building()) {      // a medio construir: armazon y tablones
             ShipBuilding.render(ship, pose, buffers, TEXTURE, light);
+            // las decoraciones que ya pusiste
+            if (!(ship.clientRig instanceof Rig)) ship.clientRig = new Rig();
+            int lamps = net.minecraft.client.renderer.LightTexture.pack(
+                    Math.max(net.minecraft.client.renderer.LightTexture.block(light), 11),
+                    net.minecraft.client.renderer.LightTexture.sky(light));
+            VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
+            furniture(ship, (Rig) ship.clientRig, props, pose, partialTick, light, lamps, true, false);
+            lanterns(ship, buffers, pose, light, lamps, true, false);
+            outlines(ship, buffers, pose);
             pose.popPose();
             super.render(ship, yaw, partialTick, pose, buffers, light);
             return;

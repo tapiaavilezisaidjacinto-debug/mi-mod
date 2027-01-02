@@ -66,8 +66,7 @@ public final class ShipControls {
     }
 
     private static Iterable<SamuraiShip> ships(LocalPlayer player) {
-        return player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(24),
-                ship -> !ship.building());
+        return player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(24));
     }
 
     /**
@@ -83,7 +82,7 @@ public final class ShipControls {
             Vec3 look = ship.toLocal(player.getEyePosition().add(player.getLookAngle())).subtract(eye);
             java.util.List<Target> all = new java.util.ArrayList<>();
             boolean below = below(ship, eye);       // solo lo de tu mismo piso
-            if (!editing) {
+            if (!editing && !ship.building()) {
                 for (ShipLayout.Station s : ShipLayout.Station.values()) {
                     if (s.below == below) all.add(new Target(ship, s, -1, 0, s.box()));
                 }
@@ -136,7 +135,7 @@ public final class ShipControls {
                 for (ShipModule m : ship.modules()) {
                     if (m.level != 1 || m.type != Furniture.CHEST || m.id == moving
                             || m.box().clip(eye, eye.add(look.scale(5))).isEmpty()) continue;
-                    if (ShipLayout.canPlace(ship.modules(), type, m.x, m.z, m.rot, 2, moving)) {
+                    if (ship.supports(m.x, m.z, 2) && ShipLayout.canPlace(ship.modules(), type, m.x, m.z, m.rot, 2, moving)) {
                         return new Ghost(ship, type, m.x, m.z, m.rot, 2, moving, true);
                     }
                 }
@@ -149,7 +148,7 @@ public final class ShipControls {
                     if (p.y - ship.sway(p.x, p.z) < ShipLayout.ceiling(roof, p.x, p.z)) continue;
                     float x = Math.round(p.x * 4) / 4.0F, z = Math.round(p.z * 4) / 4.0F;
                     if (!ShipLayout.hasCeiling(roof, x, z, ShipModule.halfX(type, rot))) continue;
-                    boolean valid = ShipLayout.canPlace(ship.modules(), type, x, z, rot, roof, moving);
+                    boolean valid = ship.supports(x, z, roof) && ShipLayout.canPlace(ship.modules(), type, x, z, rot, roof, moving);
                     return new Ghost(ship, type, x, z, rot, roof, moving, valid);
                 }
             }
@@ -161,7 +160,7 @@ public final class ShipControls {
                         || p.y > ShipLayout.floor(level, p.z) + ship.sway(p.x, p.z)) continue;
                 if (Math.abs(p.x) > ShipLayout.halfWidth(p.z)) break;
                 float x = Math.round(p.x * 4) / 4.0F, z = Math.round(p.z * 4) / 4.0F;
-                boolean valid = ShipLayout.canPlace(ship.modules(), type, x, z, rot, level, moving);
+                boolean valid = ship.supports(x, z, level) && ShipLayout.canPlace(ship.modules(), type, x, z, rot, level, moving);
                 return new Ghost(ship, type, x, z, rot, level, moving, valid);
             }
         }
