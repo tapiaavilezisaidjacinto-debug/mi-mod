@@ -5,7 +5,7 @@ import net.minecraft.world.phys.AABB;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Cajas solidas de cada pieza puesta en la obra, para no atravesarla (generado). */
+/** Cajas solidas de cada pieza puesta en la obra, para no atravesarla. */
 public final class HullWalls {
     private HullWalls() {}
 
@@ -192,6 +192,11 @@ public final class HullWalls {
                 case LATTICE -> {
                     if (Math.abs(c[0]) > 1.8) {
                         BOXES.get(i).add(new AABB(c[0] - 0.15, c[1] - 0.7, c[2] - 1.0, c[0] + 0.15, c[1] + 0.7, c[2] + 1.0));
+                    }
+                }
+                case MAST -> {
+                    for (double m : ShipLayout.MASTS) {
+                        if (Math.abs(c[2] - m) < 3) BOXES.get(i).add(new AABB(-0.45, 1.0, m - 0.45, 0.45, 18, m + 0.45));
                     }
                 }
                 default -> { }
