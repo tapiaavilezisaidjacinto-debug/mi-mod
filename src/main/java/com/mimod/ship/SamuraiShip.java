@@ -138,7 +138,7 @@ public class SamuraiShip extends Entity {
         float[] c = HullPlanks.center(index);
         Vec3 at = toWorld(new Vec3(c[0], c[1], c[2]));
         if (!held.is(KatanaMod.partItem(part)) || !HullPlanks.free(placed, index, HullPlanks.current(placed))
-                || player.getEyePosition().distanceToSqr(at) > 16 * 16) return;
+                || player.getEyePosition().distanceToSqr(at) > (high(part) ? 34 * 34 : 16 * 16)) return;
         boolean hadHull = HullPlanks.hullDone(placed);
         placed[index >> 6] |= 1L << (index & 63);
         setPlanks(placed);
@@ -150,7 +150,7 @@ public class SamuraiShip extends Entity {
         }
         if (total == HullPlanks.COUNT) {
             sound(SoundEvents.PLAYER_LEVELUP, at);
-            say(player, "deck_done");
+            launch(player);
         } else if (!hadHull && HullPlanks.hullDone(placed)) {
             sound(SoundEvents.PLAYER_LEVELUP, at);
             say(player, "hull_done");
@@ -158,6 +158,21 @@ public class SamuraiShip extends Entity {
             player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.plank",
                     placed(part), part.needed, total, HullPlanks.COUNT), true);
         }
+    }
+
+    /** Mastiles, velas y banderas estan muy arriba. */
+    public static boolean high(ShipPart part) {
+        return part == ShipPart.MAST || part == ShipPart.SAIL || part == ShipPart.FLAG;
+    }
+
+    /** Puesta la ultima pieza, la obra pasa a ser un barco que navega, con tus decoraciones. */
+    private void launch(ServerPlayer player) {
+        entityData.set(BUILD, new CompoundTag());
+        cargo.clear();
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(
+                Component.translatable("entity.mi_mod.samurai_ship.sail_away")));
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(
+                Component.translatable("entity.mi_mod.samurai_ship.finished")));
     }
 
     /** Desarmar la obra devuelve todos los tablones puestos. */

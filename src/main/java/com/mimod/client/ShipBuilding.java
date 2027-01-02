@@ -40,7 +40,7 @@ import java.util.List;
 public final class ShipBuilding {
     private ShipBuilding() {}
 
-    private static final double REACH = 12;
+    private static final double REACH = 12, REACH_HIGH = 30;
 
     /** Vertices (8 numeros cada uno) y lineas de la silueta (6 numeros cada una), en medidas del modelo. */
     private record Plank(float[] quads, float[] lines, boolean teak, AABB box) {}
@@ -97,7 +97,8 @@ public final class ShipBuilding {
 
     /** Piezas finitas, a las que cuesta apuntar: valen con pasar cerca. */
     private static boolean thin(ShipPart part) {
-        return part == ShipPart.POST || part == ShipPart.HANDRAIL || part == ShipPart.STEP || part == ShipPart.STRINGER;
+        return part == ShipPart.MAST || part == ShipPart.FLAG || part == ShipPart.WHEEL || part == ShipPart.ANCHOR
+                || part == ShipPart.POST || part == ShipPart.HANDRAIL || part == ShipPart.STEP || part == ShipPart.STRINGER;
     }
 
     private static float[] array(List<Float> list) {
@@ -140,7 +141,7 @@ public final class ShipBuilding {
         aimedShip = null;
         ShipPart part = heldPart(player);
         if (part == null || player.isPassenger() || player.isSpectator() || !hasPlan(player)) return;
-        double best = REACH / ShipLayout.SCALE;
+        double best = (SamuraiShip.high(part) ? REACH_HIGH : REACH) / ShipLayout.SCALE;
         for (SamuraiShip ship : player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(28))) {
             if (!ship.building()) continue;
             Vec3 eye = ship.toLocal(player.getEyePosition());
@@ -211,7 +212,7 @@ public final class ShipBuilding {
             gui.setTimes(5, 60, 15);
             gui.setSubtitle(current < HullPlanks.STAGES
                     ? Component.translatable("gui.mi_mod.build.now", name(HullPlanks.stagePart(current)))
-                    : Component.translatable("gui.mi_mod.build.soon"));
+                    : Component.empty());
             gui.setTitle(Component.translatable("gui.mi_mod.build.done"));
         }
         if (current >= HullPlanks.STAGES) return;

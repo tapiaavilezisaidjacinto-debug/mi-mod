@@ -7,7 +7,7 @@ public final class HullPlanks {
     private HullPlanks() {}
 
     /** Las primeras HULL son el casco; las etapas van en orden y dentro de cada una, como quieras. */
-    public static final int COUNT = 362, HULL = 164, STAGES = 15;
+    public static final int COUNT = 374, HULL = 164, STAGES = 20;
     private static final ShipPart[] PART = {ShipPart.DARK,
             ShipPart.DARK,
             ShipPart.DARK,
@@ -369,7 +369,19 @@ public final class HullPlanks {
             ShipPart.ROOF,
             ShipPart.ROOF,
             ShipPart.ROOF,
-            ShipPart.ROOF};
+            ShipPart.ROOF,
+            ShipPart.MAST,
+            ShipPart.MAST,
+            ShipPart.MAST,
+            ShipPart.SAIL,
+            ShipPart.SAIL,
+            ShipPart.SAIL,
+            ShipPart.FLAG,
+            ShipPart.FLAG,
+            ShipPart.FLAG,
+            ShipPart.FLAG,
+            ShipPart.WHEEL,
+            ShipPart.ANCHOR};
     private static final float[][] CENTER = {{-0.65F, 1.71F, -11.07F},
             {-0.76F, 0.75F, -9.16F},
             {-0.83F, 0.35F, -7.00F},
@@ -731,7 +743,19 @@ public final class HullPlanks {
             {0.09F, 9.39F, -11.54F},
             {0.09F, 9.39F, -10.68F},
             {0.09F, 9.39F, -9.82F},
-            {0.09F, 9.39F, -8.96F}};
+            {0.09F, 9.39F, -8.96F},
+            {-0.00F, 11.07F, -6.87F},
+            {0.00F, 14.13F, 0.76F},
+            {0.22F, 10.43F, 8.53F},
+            {0.01F, 15.15F, -4.47F},
+            {0.02F, 16.23F, 2.72F},
+            {-0.00F, 13.25F, 8.89F},
+            {0.25F, 19.60F, -4.05F},
+            {0.80F, 22.56F, 3.20F},
+            {-0.78F, 17.12F, 9.07F},
+            {2.55F, 12.01F, -10.92F},
+            {-0.00F, 6.19F, -8.94F},
+            {3.31F, 3.57F, 8.80F}};
     private static final int[] STAGE = {0,
             0,
             0,
@@ -1093,8 +1117,20 @@ public final class HullPlanks {
             14,
             14,
             14,
-            14};
-    private static final ShipPart[] STAGE_PART = {ShipPart.DARK, ShipPart.HULL, ShipPart.BOW, ShipPart.STERN, ShipPart.DARK, ShipPart.HULL, ShipPart.BOW, ShipPart.STERN, ShipPart.DECK, ShipPart.STRINGER, ShipPart.STEP, ShipPart.POST, ShipPart.HANDRAIL, ShipPart.LATTICE, ShipPart.ROOF};
+            14,
+            15,
+            15,
+            15,
+            16,
+            16,
+            16,
+            17,
+            17,
+            17,
+            17,
+            18,
+            19};
+    private static final ShipPart[] STAGE_PART = {ShipPart.DARK, ShipPart.HULL, ShipPart.BOW, ShipPart.STERN, ShipPart.DARK, ShipPart.HULL, ShipPart.BOW, ShipPart.STERN, ShipPart.DECK, ShipPart.STRINGER, ShipPart.STEP, ShipPart.POST, ShipPart.HANDRAIL, ShipPart.LATTICE, ShipPart.ROOF, ShipPart.MAST, ShipPart.SAIL, ShipPart.FLAG, ShipPart.WHEEL, ShipPart.ANCHOR};
     /** Donde se puede pisar: pieza, x0, x1, z0, z1 y altura (-1 = la de la cubierta). */
     public static final float[][] FLOORS = {{164.000F, -3.399F, -1.500F, -12.000F, -9.500F, -1.000F},
             {165.000F, -1.500F, 0.000F, -12.000F, -9.500F, -1.000F},

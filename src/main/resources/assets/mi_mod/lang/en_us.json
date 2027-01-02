@@ -98,12 +98,10 @@
   "entity.mi_mod.samurai_ship.plank": "Placed: %s of %s of this piece · ship %s/%s",
   "entity.mi_mod.samurai_ship.hull_done": "Hull finished! Now the deck, stairs and stern",
   "tooltip.mi_mod.blueprint": "Right-click on water to start building the ship",
-  "entity.mi_mod.samurai_ship.deck_done": "Deck and stern finished! Masts come in the next update",
   "gui.mi_mod.build.step": "Step %s of %s",
   "gui.mi_mod.build.put": "Now place: %s (%s/%s)",
   "gui.mi_mod.build.now": "Now place: %s",
   "gui.mi_mod.build.done": "Section finished!",
-  "gui.mi_mod.build.soon": "Masts come in the next update",
   "item.mi_mod.part_dark_plank": "Dark hull plank",
   "gui.mi_mod.workshop.catalog": "Catalog",
   "gui.mi_mod.workshop.parts": "Ship parts",
@@ -122,5 +120,7 @@
   "gui.mi_mod.workshop.take": "Take",
   "gui.mi_mod.workshop.store": "Store",
   "gui.mi_mod.workshop.inventory": "Inventory",
-  "gui.mi_mod.workshop.hint_all": "Shift + click: make as many as possible"
+  "gui.mi_mod.workshop.hint_all": "Shift + click: make as many as possible",
+  "entity.mi_mod.samurai_ship.finished": "Ship finished!",
+  "entity.mi_mod.samurai_ship.sail_away": "Take the helm and set sail"
 }

@@ -98,12 +98,10 @@
   "entity.mi_mod.samurai_ship.plank": "Puestas: %s de %s de esta pieza · barco %s/%s",
   "entity.mi_mod.samurai_ship.hull_done": "¡Casco terminado! Ahora la cubierta, la escalera y la popa",
   "tooltip.mi_mod.blueprint": "Clic derecho en el agua para empezar a construir el barco",
-  "entity.mi_mod.samurai_ship.deck_done": "¡Cubierta y popa terminadas! Los mástiles llegan en la próxima actualización",
   "gui.mi_mod.build.step": "Paso %s de %s",
   "gui.mi_mod.build.put": "Ahora pon: %s (%s/%s)",
   "gui.mi_mod.build.now": "Ahora pon: %s",
   "gui.mi_mod.build.done": "¡Parte terminada!",
-  "gui.mi_mod.build.soon": "Los mástiles llegan en la próxima actualización",
   "item.mi_mod.part_dark_plank": "Tabla oscura de casco",
   "gui.mi_mod.workshop.catalog": "Catálogo",
   "gui.mi_mod.workshop.parts": "Piezas del barco",
@@ -122,5 +120,7 @@
   "gui.mi_mod.workshop.take": "Recoger",
   "gui.mi_mod.workshop.store": "Guardar",
   "gui.mi_mod.workshop.inventory": "Inventario",
-  "gui.mi_mod.workshop.hint_all": "Mayús + clic: fabricar todas"
+  "gui.mi_mod.workshop.hint_all": "Mayús + clic: fabricar todas",
+  "entity.mi_mod.samurai_ship.finished": "¡Barco terminado!",
+  "entity.mi_mod.samurai_ship.sail_away": "Ve al timón y zarpa"
 }
