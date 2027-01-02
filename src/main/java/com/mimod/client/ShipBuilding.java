@@ -60,7 +60,14 @@ public final class ShipBuilding {
             while (true) {
                 line = reader.readLine();
                 if (line == null || line.startsWith("#")) {
-                    if (started) all.add(new Plank(array(quads), array(lines), teak, bounds(quads)));
+                    if (started) {
+                        AABB box = bounds(quads);
+                        // al mastil se apunta por el palo, no por sus cuerdas
+                        if (all.size() < HullPlanks.COUNT && HullPlanks.part(all.size()) == ShipPart.MAST && lines.size() >= 6) {
+                            box = new AABB(lines.get(0), lines.get(1), lines.get(2), lines.get(3), lines.get(4), lines.get(5)).inflate(0.15);
+                        }
+                        all.add(new Plank(array(quads), array(lines), teak, box));
+                    }
                     if (line == null) break;
                     started = true;
                     teak = line.startsWith("#p");
@@ -154,8 +161,9 @@ public final class ShipBuilding {
                 float[] q = planks().get(i).quads;
                 if (thin(part)) {
                     var near = planks().get(i).box.inflate(0.08).clip(from, from.add(look.scale(best)));
-                    if (near.isPresent()) {
-                        best = near.get().distanceTo(from);
+                    boolean within = planks().get(i).box.contains(from);
+                    if (near.isPresent() || within) {
+                        best = within ? 0 : near.get().distanceTo(from);
                         aimed = i;
                         aimedShip = ship;
                     }
