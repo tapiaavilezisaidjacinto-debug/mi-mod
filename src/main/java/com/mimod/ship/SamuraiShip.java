@@ -137,7 +137,7 @@ public class SamuraiShip extends Entity {
         ItemStack held = player.getMainHandItem();
         float[] c = HullPlanks.center(index);
         Vec3 at = toWorld(new Vec3(c[0], c[1], c[2]));
-        if (!held.is(KatanaMod.partItem(part)) || !HullPlanks.free(placed, index)
+        if (!held.is(KatanaMod.partItem(part)) || !HullPlanks.free(placed, index, HullPlanks.current(placed))
                 || player.getEyePosition().distanceToSqr(at) > 16 * 16) return;
         boolean hadHull = HullPlanks.hullDone(placed);
         placed[index >> 6] |= 1L << (index & 63);
@@ -496,6 +496,17 @@ public class SamuraiShip extends Entity {
                 && (y >= ShipLayout.HOLD_FLOOR - (aboard ? 0.8 : 0.1)
                         || entity.yOld - getY() - sway >= ShipLayout.HOLD_FLOOR - 0.05);
 
+        // quien estaba abajo sigue abajo aunque salte: solo se sale por la escotilla
+        boolean wasUnder = before != null && before.length > 4 && before[4] > 0;
+        if (wasUnder && inHold && !hatch && !stairs && y < deck - 0.05 && Math.abs(x) < ShipLayout.holdHalf(z) + 0.6) {
+            if (z > -4.5 && z < -1.5 && Math.abs(x) < 1.4 && y > ShipLayout.HOLD_FLOOR + 0.3) {
+                x = Math.signum(x) * 0.75;      // el pasamanos de la escalera
+                stairs = true;
+            } else {
+                below = true;
+            }
+        }
+
         if (below) {
             double wall = ShipLayout.holdHalf(z) - 0.3;
             x = Math.max(-wall, Math.min(wall, x));
@@ -541,18 +552,23 @@ public class SamuraiShip extends Entity {
         }
         double top = ShipLayout.deck(z);
         if (!ShipLayout.overHatch(x, z) && (top <= y + 0.6 || fromAbove)) floor = Double.isNaN(floor) ? top : Math.max(floor, top);
-        if (Double.isNaN(floor)) floor = ShipLayout.onStairs(x, z) || below ? ShipLayout.HOLD_FLOOR : top;
+        if (Double.isNaN(floor)) {
+            if (below || ShipLayout.onStairs(x, z) && y >= ShipLayout.HOLD_FLOOR - 0.3) floor = ShipLayout.HOLD_FLOOR;
+            else if (ShipLayout.overHatch(x, z) && y >= top - 0.6) floor = top;
+            else return;        // buceando bajo el casco: no hay piso que lo suba
+        }
 
         Vec3 motion = entity.getDeltaMovement();
-        if (below && !ShipLayout.overHatch(x, z) && motion.y > 0 && y + 1.8 > top - 0.1) {   // techo
+        if (below && !ShipLayout.overHatch(x, z) && (motion.y > 0 && y + 1.8 > top - 0.1 || y + 1.5 > top)) {   // techo
             y = Math.max(floor, top - 1.9);
             motion = new Vec3(motion.x, 0, motion.z);
             entity.setDeltaMovement(motion);
         }
         // si ya estaba a bordo, sigue pegado al piso cuando este baja
-        boolean item = entity instanceof ItemEntity;
+        boolean item = entity instanceof ItemEntity, grounded = false;
         if (motion.y <= (item ? 0.1 : 0) && (y <= floor + 0.02 || (aboard && y - floor < 0.3))) {
             y = floor;
+            grounded = true;
             // un objeto en el piso se queda quieto donde cayo
             double grip = item ? 0 : entity instanceof ExperienceOrb ? 0.6 : 1;
             entity.setDeltaMovement(motion.x * grip, 0, motion.z * grip);
@@ -561,7 +577,8 @@ public class SamuraiShip extends Entity {
         }
         entity.setPos(toWorld(new Vec3(x, y + sway(x, z), z)));
         if (loose && !level().isClientSide) entity.hasImpulse = true;    // enviar la posicion ya
-        cargo.put(entity, new double[]{getX(), getY(), getZ(), getYRot()});
+        boolean under = inHold && y < ShipLayout.deck(z) - 0.6 || wasUnder && !grounded && y < ShipLayout.deck(z) - 0.05;
+        cargo.put(entity, new double[]{getX(), getY(), getZ(), getYRot(), under ? 1 : 0});
     }
 
     /** En la obra solo es solido lo que ya se clavo: cubierta, escalones y el piso de la bodega. */
@@ -749,10 +766,11 @@ public class SamuraiShip extends Entity {
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
         if (building()) {
-            return player.getItemInHand(hand).isEmpty() ? climb(player) : InteractionResult.PASS;
+            return player.getItemInHand(hand).isEmpty() && player.isInWater() ? climb(player) : InteractionResult.PASS;
         }
         Vec3 p = toLocal(player.position());
-        if (p.y > 1.0 && Math.abs(p.x) < ShipLayout.halfWidth(p.z)) return InteractionResult.PASS;   // ya esta a bordo
+        if (p.z > ShipLayout.STERN && p.z < ShipLayout.BOW && Math.abs(p.x) < ShipLayout.halfWidth(p.z)
+                && p.y - sway(p.x, p.z) > 0.4) return InteractionResult.PASS;   // ya esta a bordo
         if (!level().isClientSide) {
             Vec3 deck = toWorld(new Vec3(1.0, ShipLayout.deck(-3) + 0.1, -3));
             player.teleportTo(deck.x, deck.y, deck.z);

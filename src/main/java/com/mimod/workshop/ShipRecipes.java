@@ -16,6 +16,7 @@ public final class ShipRecipes {
             case 'P' -> Ingredient.of(ItemTags.PLANKS);
             case 'L' -> Ingredient.of(ItemTags.LOGS);
             case 'W' -> Ingredient.of(ItemTags.WOOL);
+            case 'C' -> Ingredient.of(ItemTags.COALS);
             case 'N' -> Ingredient.of(Items.IRON_NUGGET);
             case 'I' -> Ingredient.of(Items.IRON_INGOT);
             case 'B' -> Ingredient.of(Items.IRON_BLOCK);

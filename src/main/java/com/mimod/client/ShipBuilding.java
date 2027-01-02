@@ -147,8 +147,9 @@ public final class ShipBuilding {
             Vec3 look = ship.toLocal(player.getEyePosition().add(player.getViewVector(1.0F))).subtract(eye).normalize();
             Vec3 from = eye.scale(1.0 / ShipLayout.SCALE);
             long[] placed = ship.planks();
+            int current = HullPlanks.current(placed);
             for (int i = 0; i < planks().size() && i < HullPlanks.COUNT; i++) {
-                if (HullPlanks.part(i) != part || !HullPlanks.free(placed, i)) continue;
+                if (HullPlanks.part(i) != part || !HullPlanks.free(placed, i, current)) continue;
                 float[] q = planks().get(i).quads;
                 if (thin(part)) {
                     var near = planks().get(i).box.inflate(0.08).clip(from, from.add(look.scale(best)));
@@ -182,22 +183,67 @@ public final class ShipBuilding {
             return;
         }
         aim(player);
-        // avisos cuando miras la obra y te falta algo
-        if (Minecraft.getInstance().screen != null || player.tickCount % 20 != 0) return;
-        ShipPart part = heldPart(player);
-        if (part == null) return;
-        for (SamuraiShip ship : player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(8))) {
-            if (!ship.building()) continue;
-            if (!hasPlan(player)) {
-                player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.need_plan"), true);
-            } else if (part == ShipPart.MAST || part == ShipPart.SAIL || part == ShipPart.FLAG
-                    || part == ShipPart.WHEEL || part == ShipPart.ANCHOR) {
-                player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.later"), true);
-            } else if (part != ShipPart.HULL && part != ShipPart.BOW && part != ShipPart.STERN
-                    && !HullPlanks.hullDone(ship.planks())) {
-                player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.hull_first"), true);
-            }
+        guide(player);
+    }
+
+    // ---------- la guia: que toca poner ahora ----------
+
+    private static final java.util.Map<Integer, Integer> stages = new java.util.HashMap<>();
+    private static int hudStage = -1, hudDone, hudTotal;
+
+    private static Component name(ShipPart part) {
+        return new ItemStack(KatanaMod.partItem(part)).getHoverName();
+    }
+
+    private static void guide(LocalPlayer player) {
+        if (player.tickCount % 5 != 0) return;
+        hudStage = -1;
+        SamuraiShip near = null;
+        for (SamuraiShip ship : player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(20))) {
+            if (ship.building() && (near == null || ship.distanceToSqr(player) < near.distanceToSqr(player))) near = ship;
         }
+        if (near == null) return;
+        long[] placed = near.planks();
+        int current = HullPlanks.current(placed);
+        Integer before = stages.put(near.getId(), current);
+        if (before != null && current > before && hasPlan(player)) {    // se acabo una parte
+            var gui = Minecraft.getInstance().gui;
+            gui.setTimes(5, 60, 15);
+            gui.setSubtitle(current < HullPlanks.STAGES
+                    ? Component.translatable("gui.mi_mod.build.now", name(HullPlanks.stagePart(current)))
+                    : Component.translatable("gui.mi_mod.build.soon"));
+            gui.setTitle(Component.translatable("gui.mi_mod.build.done"));
+        }
+        if (current >= HullPlanks.STAGES) return;
+        int done = 0, total = 0;
+        for (int i = 0; i < HullPlanks.COUNT; i++) {
+            if (HullPlanks.stage(i) != current) continue;
+            total++;
+            if (HullPlanks.has(placed, i)) done++;
+        }
+        hudStage = current;
+        hudDone = done;
+        hudTotal = total;
+    }
+
+    @SubscribeEvent
+    public static void onHud(net.minecraftforge.client.event.RenderGuiEvent.Post event) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (player == null || hudStage < 0 || mc.options.hideGui || mc.options.renderDebug) return;
+        var graphics = event.getGuiGraphics();
+        ShipPart part = HullPlanks.stagePart(hudStage);
+        Component top = hasPlan(player)
+                ? Component.translatable("gui.mi_mod.build.step", hudStage + 1, HullPlanks.STAGES)
+                : Component.translatable("entity.mi_mod.samurai_ship.need_plan");
+        Component bottom = Component.translatable("gui.mi_mod.build.put", name(part), hudDone, hudTotal);
+        int width = Math.max(mc.font.width(top), mc.font.width(bottom)) + 34;
+        int x = (graphics.guiWidth() - width) / 2, y = 6;
+        graphics.fill(x, y, x + width, y + 28, 0xC0241A12);
+        graphics.renderOutline(x, y, width, 28, 0xFFB8894A);
+        graphics.renderFakeItem(new ItemStack(KatanaMod.partItem(part)), x + 6, y + 6);
+        graphics.drawString(mc.font, top, x + 27, y + 4, 0xFFFFD678);
+        graphics.drawString(mc.font, bottom, x + 27, y + 16, 0xFFFFFFFF);
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)
@@ -224,6 +270,7 @@ public final class ShipBuilding {
         pose.scale(ShipLayout.SCALE, ShipLayout.SCALE, ShipLayout.SCALE);
 
         boolean hull = HullPlanks.hullDone(placed);
+        int current = HullPlanks.current(placed);
         // dos texturas: la del casco y, para los escalones, la de los muebles
         for (boolean teak : new boolean[]{false, true}) {
             VertexConsumer solid = buffers.getBuffer(RenderType.entityCutoutNoCull(teak ? Meshes.PROPS : texture));
@@ -245,9 +292,9 @@ public final class ShipBuilding {
             // silueta verde: donde puede ir la pieza que llevas; la que miras, mas fuerte
             if (part != null) {
                 for (boolean teak : new boolean[]{false, true}) {
-                    VertexConsumer ghost = buffers.getBuffer(RenderType.entityTranslucent(teak ? Meshes.PROPS : texture));
+                    VertexConsumer ghost = buffers.getBuffer(RenderType.entityTranslucentEmissive(teak ? Meshes.PROPS : texture));
                     for (int i = 0; i < count; i++) {
-                        if (all.get(i).teak != teak || HullPlanks.part(i) != part || !HullPlanks.free(placed, i)) continue;
+                        if (all.get(i).teak != teak || HullPlanks.part(i) != part || !HullPlanks.free(placed, i, current)) continue;
                         boolean look = ship == aimedShip && i == aimed;
                         draw(ghost, pose, all.get(i).quads, look ? 150 : 60, 255, look ? 150 : 90,
                                 look ? 215 : 95, LightTexture.FULL_BRIGHT);
@@ -258,7 +305,7 @@ public final class ShipBuilding {
             VertexConsumer lines = buffers.getBuffer(RenderType.lines());
             for (int i = 0; i < count; i++) {
                 if (HullPlanks.has(placed, i) || i >= HullPlanks.HULL && !hull) continue;
-                boolean next = part != null && HullPlanks.part(i) == part && HullPlanks.free(placed, i);
+                boolean next = HullPlanks.free(placed, i, current);   // lo que toca ahora
                 outline(lines, pose, all.get(i).lines, next ? 0.35F : 0.55F, next ? 1.0F : 0.8F,
                         next ? 0.4F : 1.0F, next ? 1.0F : 0.45F);
             }

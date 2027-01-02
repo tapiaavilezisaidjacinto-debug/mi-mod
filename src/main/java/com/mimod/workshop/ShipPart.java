@@ -2,10 +2,11 @@ package com.mimod.workshop;
 
 /** Las piezas con las que se construye el barco y como se fabrica cada una. */
 public enum ShipPart {
-    HULL("part_hull_plank", 2, 96, "PPP", ".N."),
+    HULL("part_hull_plank", 2, 64, "PPP", ".N."),
+    DARK("part_dark_plank", 2, 60, "PPP", ".C."),
     DECK("part_deck_plank", 4, 40, "PPP", "PPP"),
-    BOW("part_bow_plank", 2, 36, "LL.", ".N."),
-    STERN("part_stern_plank", 2, 32, "PPP", ".L."),
+    BOW("part_bow_plank", 2, 24, "LL.", ".N."),
+    STERN("part_stern_plank", 2, 16, "PPP", ".L."),
     LATTICE("part_lattice", 1, 12, "SRS", "SPS"),
     ROOF("part_roof_plank", 2, 16, "PPP", "S.S"),
     POST("part_rail_post", 2, 60, "P..", "P.."),
@@ -18,7 +19,7 @@ public enum ShipPart {
     WHEEL("part_wheel", 1, 1, ".S.", "SIS", ".S."),
     ANCHOR("part_anchor", 1, 1, ".I.", ".I.", "IBI");
 
-    /** P tablones, L troncos, N pepita, S palo, R tinte rojo, I hierro, B bloque, T hilo, W lana. */
+    /** C carbon, P tablones, L troncos, N pepita, S palo, R tinte rojo, I hierro, B bloque, T hilo, W lana. */
     public final String id;
     public final int output, needed;
     public final String[] pattern;
