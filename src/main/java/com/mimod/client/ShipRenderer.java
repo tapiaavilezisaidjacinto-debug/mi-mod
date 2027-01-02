@@ -457,7 +457,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
                 cloth.step(rig.time, side, ahead, n < 3 ? rig.furl : 0);
             }
             if (rig.flag != null) {
-                rig.flag.step(rig.time, side, -Math.max(0, speed) * 0.004F + 0.004F * (rig.flag.strength - 1), 0);
+                rig.flag.step(rig.time, turning * 0.0012F, -Math.max(0, speed) * 0.004F + 0.004F * (rig.flag.strength - 1), 0);
             }
         }
         return rig;
