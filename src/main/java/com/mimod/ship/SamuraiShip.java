@@ -137,8 +137,11 @@ public class SamuraiShip extends Entity {
         ItemStack held = player.getMainHandItem();
         float[] c = HullPlanks.center(index);
         Vec3 at = toWorld(new Vec3(c[0], c[1], c[2]));
-        if (!held.is(KatanaMod.partItem(part)) || !HullPlanks.free(placed, index, HullPlanks.current(placed))
-                || player.getEyePosition().distanceToSqr(at) > (high(part) ? 34 * 34 : 16 * 16)) return;
+        if (!held.is(KatanaMod.partItem(part)) || !HullPlanks.free(placed, index, HullPlanks.current(placed))) return;
+        if (player.getEyePosition().distanceToSqr(at) > (high(part) ? 34 * 34 : 16 * 16)) {
+            say(player, "too_far");
+            return;
+        }
         boolean hadHull = HullPlanks.hullDone(placed);
         placed[index >> 6] |= 1L << (index & 63);
         setPlanks(placed);
@@ -158,6 +161,14 @@ public class SamuraiShip extends Entity {
             player.displayClientMessage(Component.translatable("entity.mi_mod.samurai_ship.plank",
                     placed(part), part.needed, total, HullPlanks.COUNT), true);
         }
+    }
+
+    /** Con la cubierta entera ya se ven las lamparas de abajo y los cabrestantes. */
+    public static boolean deckDone(long[] placed) {
+        for (int i = 0; i < HullPlanks.COUNT; i++) {
+            if (HullPlanks.part(i) == ShipPart.DECK && !HullPlanks.has(placed, i)) return false;
+        }
+        return true;
     }
 
     /** Mastiles, velas y banderas estan muy arriba. */
@@ -619,6 +630,13 @@ public class SamuraiShip extends Entity {
             if (ShipLayout.hanging(m.level)) continue;
             double[] out = pushOut(p.x, p.y, p.z, m.box());
             p = new Vec3(out[0], p.y, out[1]);
+        }
+        // literas, mesa, cajas y barriles de la bodega: aparecen al cerrar el casco
+        if (HullPlanks.hullDone(placed) && p.y < ShipLayout.deck(p.z) - 0.6) {
+            for (double[] s : ShipLayout.HOLD_SOLIDS) {
+                double[] out = pushOut(p.x, p.y, p.z, new AABB(s[0], ShipLayout.HOLD_FLOOR, s[1], s[2], ShipLayout.HOLD_FLOOR + 1.0, s[3]));
+                p = new Vec3(out[0], p.y, out[1]);
+            }
         }
 
         double y = p.y, before = Math.max(y, entity.yOld - getY()), floor = Double.NaN;

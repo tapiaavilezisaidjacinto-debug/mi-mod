@@ -52,6 +52,28 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         this.shadowRadius = 0.0F;
     }
 
+    /** Lo fijo del barco terminado que no se clava: aparece en la obra cuando ya tiene donde apoyarse. */
+    private void fixtures(SamuraiShip ship, MultiBufferSource buffers, PoseStack pose, int light, int lamps) {
+        long[] placed = ship.planks();
+        if (!com.mimod.ship.HullPlanks.hullDone(placed)) return;
+        boolean deck = SamuraiShip.deckDone(placed);
+        pose.pushPose();
+        pose.scale(com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE, com.mimod.ship.ShipLayout.SCALE);
+        VertexConsumer wood = buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE));
+        Meshes.draw(wood, pose, "deco", deck ? lamps : light);
+        if (deck) Meshes.draw(wood, pose, "lamps_wood", lamps);     // cuelgan de la cubierta
+        VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
+        Meshes.draw(props, pose, "deco_props", deck ? lamps : light);
+        if (deck) Meshes.draw(props, pose, "hold_glow", net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
+        pose.popPose();
+        if (deck) {     // cabrestantes de cubierta
+            props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
+            Meshes.draw(props, pose, "props", light);
+            winch(props, pose, 0, 10.0, 0, light);
+            winch(props, pose, 1.7, 1.0, 0, light);
+        }
+    }
+
     @Override
     public ResourceLocation getTextureLocation(SamuraiShip ship) {
         return TEXTURE;
@@ -60,6 +82,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
     @Override
     public void render(SamuraiShip ship, float yaw, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int light) {
+        ShipKeepVisible.drawn(ship);
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(-yaw));
         // balanceo: gira alrededor de la linea de flotacion
@@ -78,6 +101,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
             furniture(ship, (Rig) ship.clientRig, props, pose, partialTick, light, lamps, true, false);
             lanterns(ship, buffers, pose, light, lamps, true, false);
+            fixtures(ship, buffers, pose, light, lamps);
             outlines(ship, buffers, pose);
             pose.popPose();
             super.render(ship, yaw, partialTick, pose, buffers, light);

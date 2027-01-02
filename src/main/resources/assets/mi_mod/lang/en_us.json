@@ -122,5 +122,8 @@
   "gui.mi_mod.workshop.inventory": "Inventory",
   "gui.mi_mod.workshop.hint_all": "Shift + click: make as many as possible",
   "entity.mi_mod.samurai_ship.finished": "Ship finished!",
-  "entity.mi_mod.samurai_ship.sail_away": "Take the helm and set sail"
+  "entity.mi_mod.samurai_ship.sail_away": "Take the helm and set sail",
+  "gui.mi_mod.build.first": "Not yet: first place %s",
+  "gui.mi_mod.build.look": "Get closer and aim at the green shape",
+  "entity.mi_mod.samurai_ship.too_far": "Too far: get closer"
 }

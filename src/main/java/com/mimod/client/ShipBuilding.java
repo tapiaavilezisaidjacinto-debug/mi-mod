@@ -182,6 +182,49 @@ public final class ShipBuilding {
         }
     }
 
+    /** El timon y el ancla son uno solo: basta con estar cerca, aunque no apuntes justo. */
+    private static boolean single(ShipPart part) {
+        return part == ShipPart.WHEEL || part == ShipPart.ANCHOR;
+    }
+
+    private static void aimNear(LocalPlayer player) {
+        ShipPart part = heldPart(player);
+        if (aimed >= 0 || part == null || !single(part) || player.isPassenger() || player.isSpectator()
+                || !hasPlan(player)) return;
+        double best = 13 * 13;
+        for (SamuraiShip ship : player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(28))) {
+            if (!ship.building()) continue;
+            long[] placed = ship.planks();
+            int current = HullPlanks.current(placed);
+            for (int i = 0; i < HullPlanks.COUNT; i++) {
+                if (HullPlanks.part(i) != part || !HullPlanks.free(placed, i, current)) continue;
+                float[] c = HullPlanks.center(i);
+                double d = player.getEyePosition().distanceToSqr(ship.toWorld(new Vec3(c[0], c[1], c[2])));
+                if (d < best) {
+                    best = d;
+                    aimed = i;
+                    aimedShip = ship;
+                }
+            }
+        }
+    }
+
+    /** Si no se pudo poner, decir por que en vez de no hacer nada. */
+    private static void explain(LocalPlayer player) {
+        ShipPart part = heldPart(player);
+        for (SamuraiShip ship : player.level().getEntitiesOfClass(SamuraiShip.class, player.getBoundingBox().inflate(20))) {
+            if (!ship.building()) continue;
+            int current = HullPlanks.current(ship.planks());
+            if (current >= HullPlanks.STAGES) continue;
+            Component why = !hasPlan(player) ? Component.translatable("entity.mi_mod.samurai_ship.need_plan")
+                    : HullPlanks.stagePart(current) != part
+                    ? Component.translatable("gui.mi_mod.build.first", name(HullPlanks.stagePart(current)))
+                    : Component.translatable("gui.mi_mod.build.look");
+            player.displayClientMessage(why, true);
+            return;
+        }
+    }
+
     @SubscribeEvent
     public static void onTick(TickEvent.ClientTickEvent event) {
         LocalPlayer player = Minecraft.getInstance().player;
@@ -192,6 +235,7 @@ public final class ShipBuilding {
             return;
         }
         aim(player);
+        aimNear(player);
         guide(player);
     }
 
@@ -260,7 +304,11 @@ public final class ShipBuilding {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null || !event.isUseItem() || heldPart(player) == null) return;
         aim(player);
-        if (aimed < 0) return;
+        aimNear(player);
+        if (aimed < 0) {
+            if (event.getHand() == InteractionHand.MAIN_HAND) explain(player);
+            return;
+        }
         event.setCanceled(true);
         boolean main = event.getHand() == InteractionHand.MAIN_HAND;
         event.setSwingHand(main);
@@ -317,6 +365,14 @@ public final class ShipBuilding {
                 boolean next = HullPlanks.free(placed, i, current);   // lo que toca ahora
                 outline(lines, pose, all.get(i).lines, next ? 0.35F : 0.55F, next ? 1.0F : 0.8F,
                         next ? 0.4F : 1.0F, next ? 1.0F : 0.45F);
+            }
+            // el sitio del timon y del ancla, marcado en amarillo para encontrarlo
+            if (part != null && single(part)) {
+                for (int i = 0; i < count; i++) {
+                    if (HullPlanks.part(i) != part || !HullPlanks.free(placed, i, current)) continue;
+                    net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, lines,
+                            all.get(i).box.inflate(0.05), 1.0F, 0.85F, 0.2F, 1.0F);
+                }
             }
             // un marco alrededor de la pieza que vas a poner
             if (ship == aimedShip && aimed >= 0 && aimed < count) {

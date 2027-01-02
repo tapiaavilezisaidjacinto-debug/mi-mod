@@ -122,5 +122,8 @@
   "gui.mi_mod.workshop.inventory": "Inventario",
   "gui.mi_mod.workshop.hint_all": "Mayús + clic: fabricar todas",
   "entity.mi_mod.samurai_ship.finished": "¡Barco terminado!",
-  "entity.mi_mod.samurai_ship.sail_away": "Ve al timón y zarpa"
+  "entity.mi_mod.samurai_ship.sail_away": "Ve al timón y zarpa",
+  "gui.mi_mod.build.first": "Todavía no: primero pon %s",
+  "gui.mi_mod.build.look": "Acércate y apunta a la silueta verde",
+  "entity.mi_mod.samurai_ship.too_far": "Estás muy lejos: acércate"
 }
