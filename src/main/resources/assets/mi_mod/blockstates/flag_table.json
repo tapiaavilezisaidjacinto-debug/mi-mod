@@ -1,0 +1,1 @@
+{"variants": {"facing=south": {"model": "mi_mod:block/flag_table"}, "facing=west": {"model": "mi_mod:block/flag_table", "y": 90}, "facing=north": {"model": "mi_mod:block/flag_table", "y": 180}, "facing=east": {"model": "mi_mod:block/flag_table", "y": 270}}}

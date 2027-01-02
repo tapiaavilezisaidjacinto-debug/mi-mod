@@ -36,6 +36,12 @@ public final class Menus {
                 Component.translatable("entity.mi_mod.samurai_ship.drawers")));
     }
 
+    public static void flags(ServerPlayer player, Predicate<Player> valid) {
+        NetworkHooks.openScreen(player, new SimpleMenuProvider(
+                (id, inventory, p) -> new com.mimod.flag.FlagTableMenu(id, inventory, valid),
+                Component.translatable("block.mi_mod.flag_table")));
+    }
+
     /** La mesa japonesa: taller de piezas del barco. */
     public static void crafting(ServerPlayer player, BlockPos at, Predicate<Player> valid) {
         NetworkHooks.openScreen(player, new SimpleMenuProvider(

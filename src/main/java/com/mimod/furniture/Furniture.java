@@ -22,7 +22,9 @@ public enum Furniture {
     LAMP_PLUM_CHOCHIN("lamp_plum_chochin", 0.28, 1.90, 15, false),
     LAMP_WAVE_ANDON("lamp_wave_andon", 0.29, 1.90, 15, false),
     LAMP_ORNATE("lamp_ornate", 0.40, 1.47, 15, false),
-    LAMP_TRIPOD("lamp_tripod", 0.31, 1.68, 15, false);
+    LAMP_TRIPOD("lamp_tripod", 0.31, 1.68, 15, false),
+    // al final: los barcos viejos guardan los muebles por posicion
+    FLAG_TABLE("flag_table", 1.15, 0.62, 1.5, 0, "flag_table");
 
     public final String id;
     public final double halfX, halfZ, height;

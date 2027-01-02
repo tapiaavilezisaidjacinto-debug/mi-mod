@@ -61,6 +61,9 @@ public class SamuraiShip extends Entity {
     private static final EntityDataAccessor<CompoundTag> BUILD =
             SynchedEntityData.defineId(SamuraiShip.class, EntityDataSerializers.COMPOUND_TAG);
 
+    private static final EntityDataAccessor<CompoundTag> FLAG =
+            SynchedEntityData.defineId(SamuraiShip.class, EntityDataSerializers.COMPOUND_TAG);
+
     private final List<ShipModule> modules = new ArrayList<>();
     private CompoundTag parsed;     // ultimo dibujo recibido (cliente)
 
@@ -90,6 +93,44 @@ public class SamuraiShip extends Entity {
         entityData.define(YAW, 0.0F);
         entityData.define(LAYOUT, new CompoundTag());
         entityData.define(BUILD, new CompoundTag());
+        entityData.define(FLAG, new CompoundTag());
+    }
+
+    // ---------- tu bandera ----------
+
+    /** Vacio si el barco lleva la bandera de siempre. */
+    public CompoundTag flag() {
+        return entityData.get(FLAG);
+    }
+
+    private ItemStack flagItem() {
+        ItemStack stack = new ItemStack(KatanaMod.CUSTOM_FLAG.get());
+        stack.setTag(flag().copy());
+        return stack;
+    }
+
+    private void give(Player player, ItemStack stack) {
+        if (!player.getInventory().add(stack)) player.drop(stack, false);
+    }
+
+    public void hoistFlag(Player player, ItemStack held) {
+        CompoundTag data = held.getTag();
+        if (data == null || !com.mimod.flag.FlagData.valid(data.getByteArray("img"))) return;
+        ItemStack old = flag().isEmpty() ? ItemStack.EMPTY : flagItem();
+        entityData.set(FLAG, data.copy());
+        if (!player.getAbilities().instabuild) {
+            held.shrink(1);
+            if (!old.isEmpty()) give(player, old);
+        }
+        sound(SoundEvents.WOOL_PLACE, position().add(0, 6, 0));
+        say(player, "flag_up");
+    }
+
+    public void removeFlag(Player player) {
+        if (flag().isEmpty()) return;
+        if (!player.getAbilities().instabuild) give(player, flagItem());
+        entityData.set(FLAG, new CompoundTag());
+        say(player, "flag_down");
     }
 
     // ---------- obra: el barco a medio construir ----------
@@ -884,6 +925,8 @@ public class SamuraiShip extends Entity {
     /** Clic derecho en el casco (desde el agua o un muelle): subir a bordo. */
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
+        // con tu bandera en la mano el clic es para izarla, no para subir
+        if (player.getItemInHand(hand).is(KatanaMod.CUSTOM_FLAG.get())) return InteractionResult.PASS;
         if (building()) {
             return player.getItemInHand(hand).isEmpty() && player.isInWater() ? climb(player) : InteractionResult.PASS;
         }
@@ -952,6 +995,8 @@ public class SamuraiShip extends Entity {
                 }
             }
             case OVEN -> Cooking.cook(player);
+            case FLAG_TABLE -> Menus.flags(player,
+                    who -> isAlive() && who.distanceToSqr(toWorld(m.toShip(Vec3.ZERO))) < 100);
             case FISHER -> {
                 if (m.fishing.click(player, lineInWater(m))) syncLayout();
             }
@@ -1105,6 +1150,7 @@ public class SamuraiShip extends Entity {
                 ItemStack stack = new ItemStack(KatanaMod.SHIP_ITEM.get());
                 stack.getOrCreateTag().put("Layout", layout());
                 spawnAtLocation(stack, 3);
+                if (!flag().isEmpty()) spawnAtLocation(flagItem(), 3);
             }
             discard();
         }
@@ -1144,6 +1190,7 @@ public class SamuraiShip extends Entity {
         tag.put("modules", list);
         tag.putLongArray("lights", lights.keySet().stream().mapToLong(BlockPos::asLong).toArray());
         tag.putBoolean("hold", true);
+        if (!flag().isEmpty()) tag.put("flag", flag().copy());
         if (building()) tag.putLongArray("planks", planks());
     }
 
@@ -1152,6 +1199,7 @@ public class SamuraiShip extends Entity {
         entityData.set(SAILS, !tag.contains("sails") || tag.getBoolean("sails"));
         entityData.set(ANCHORED, tag.getBoolean("anchored"));
         entityData.set(YAW, getYRot());
+        if (tag.contains("flag")) entityData.set(FLAG, tag.getCompound("flag"));
         if (tag.contains("planks")) setPlanks(java.util.Arrays.copyOf(tag.getLongArray("planks"), (HullPlanks.COUNT + 63) / 64));
         lights.clear();
         for (long packed : tag.getLongArray("lights")) lights.put(BlockPos.of(packed), 0);

@@ -29,6 +29,8 @@ public final class ClientSetup {
     public static void setup(net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent event) {
         event.enqueueWork(() -> net.minecraft.client.gui.screens.MenuScreens.register(
                 com.mimod.KatanaMod.WORKSHOP_MENU.get(), ShipWorkshopScreen::new));
+        event.enqueueWork(() -> net.minecraft.client.gui.screens.MenuScreens.register(
+                com.mimod.KatanaMod.FLAG_MENU.get(), FlagTableScreen::new));
     }
 
     @SubscribeEvent

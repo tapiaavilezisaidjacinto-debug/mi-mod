@@ -67,9 +67,12 @@ public class KatanaMod {
     public static final RegistryObject<Block> WORKBENCH = furniture(Furniture.WORKBENCH, SoundType.WOOD, 0);
     public static final RegistryObject<Block> OVEN = furniture(Furniture.OVEN, SoundType.STONE, 7);
     public static final RegistryObject<Block> FISHER = furniture(Furniture.FISHER, SoundType.WOOD, 0);
+    public static final RegistryObject<Block> FLAG_TABLE = furniture(Furniture.FLAG_TABLE, SoundType.WOOD, 0);
+    public static final RegistryObject<Item> CUSTOM_FLAG = ITEMS.register("custom_flag",
+            () -> new com.mimod.flag.CustomFlagItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<BlockEntityType<FurnitureBlockEntity>> FURNITURE_ENTITY =
             BLOCK_ENTITIES.register("furniture", () -> BlockEntityType.Builder.of(FurnitureBlockEntity::new,
-                    CHEST.get(), WORKBENCH.get(), OVEN.get(), FISHER.get()).build(null));
+                    CHEST.get(), WORKBENCH.get(), OVEN.get(), FISHER.get(), FLAG_TABLE.get()).build(null));
     public static final RegistryObject<Item> BLUEPRINT = ITEMS.register("blueprint",
             () -> new com.mimod.ship.BlueprintItem(new Item.Properties().stacksTo(1)));
 
@@ -114,6 +117,9 @@ public class KatanaMod {
     public static final RegistryObject<MenuType<ShipWorkshopMenu>> WORKSHOP_MENU = MENUS.register("workshop",
             () -> new MenuType<>(ShipWorkshopMenu::new, FeatureFlags.DEFAULT_FLAGS));
 
+    public static final RegistryObject<MenuType<com.mimod.flag.FlagTableMenu>> FLAG_MENU = MENUS.register("flag_table",
+            () -> new MenuType<>(com.mimod.flag.FlagTableMenu::new, FeatureFlags.DEFAULT_FLAGS));
+
     public static final DeferredRegister<EntityType<?>> ENTITIES =
             DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MODID);
     public static final RegistryObject<EntityType<SamuraiShip>> SHIP = ENTITIES.register("samurai_ship",
@@ -150,6 +156,7 @@ public class KatanaMod {
         ITEMS.register(bus);
         BLOCK_ENTITIES.register(bus);
         com.mimod.ship.ShipNetwork.register();
+        com.mimod.flag.FlagNetwork.register();
         TABS.register(bus);
         ENTITIES.register(bus);
         MENUS.register(bus);

@@ -1,5 +1,6 @@
 package com.mimod.client;
 
+import net.minecraft.nbt.CompoundTag;
 import com.mimod.ship.SamuraiShip;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -43,6 +44,10 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         float winch, lastWinch, sailWinch, lastSailWinch;   // giro de los cabrestantes
         float depth = -6;       // altura a la que llega el ancla abajo
         float wheel, lastWheel;
+        CompoundTag flagSeen;           // tu bandera: datos, textura, tela y tamano
+        ResourceLocation flagTexture;
+        Cloth flag;
+        float flagTop;
         final Map<Integer, FishingLine> lines = new java.util.HashMap<>();
     }
 
@@ -101,6 +106,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
             furniture(ship, (Rig) ship.clientRig, props, pose, partialTick, light, lamps, true, false);
             lanterns(ship, buffers, pose, light, lamps, true, false);
+            flagTables(ship, buffers, pose, light, lamps, true, false);
             fixtures(ship, buffers, pose, light, lamps);
             outlines(ship, buffers, pose);
             pose.popPose();
@@ -125,9 +131,11 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         }
         Rig rig = update(ship);
         for (int n = 0; n < rig.cloths.length; n++) {
+            if (n == 6 && rig.flag != null) continue;     // en su sitio va la tuya
             float[] area = n < 3 ? SAIL : n < 6 ? PENNANT : FLAG;
             draw(out, matrix, normal, rig.cloths[n], area, partialTick, light);
         }
+        if (rig.flag != null) ownFlag(ship, rig, buffers, matrix, normal, partialTick, light);
         pose.popPose();     // lo que sigue va en tamano real (bloques)
 
         VertexConsumer props = buffers.getBuffer(RenderType.entityCutoutNoCull(Meshes.PROPS));
@@ -160,6 +168,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             Meshes.draw(props, pose, "props", light);
             furniture(ship, rig, props, pose, partialTick, light, lamps, aboard, inside);
             lanterns(ship, buffers, pose, light, lamps, aboard, inside);
+            flagTables(ship, buffers, pose, light, lamps, aboard, inside);
         }
         outlines(ship, buffers, pose);
         pose.popPose();
@@ -218,7 +227,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
         boolean mine = ghost != null && ghost.ship() == ship;
         for (com.mimod.ship.ShipModule m : ship.modules()) {
             if (mine && ghost.moving() == m.id) continue;     // se esta moviendo
-            if (m.type.lamp || (com.mimod.ship.ShipLayout.below(m.level) ? !aboard : inside)
+            if (m.type.lamp || m.type == com.mimod.furniture.Furniture.FLAG_TABLE || (com.mimod.ship.ShipLayout.below(m.level) ? !aboard : inside)
                     || (m.type != com.mimod.furniture.Furniture.FISHER && behind(ship, m))) continue;
             module(out, pose, m.type, m.x, m.z, m.rot, m.level, com.mimod.ship.ShipLayout.below(m.level) ? lamps : light);
             if (m.type != com.mimod.furniture.Furniture.FISHER) continue;
@@ -234,7 +243,81 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             line.update(tip, water, m.shownState, m.shownProgress, ship.tickCount, drift);
             line.draw(out, pose, partialTick, light);
         }
-        if (mine && !ghost.type().lamp) module(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), ghost.level() > 0 ? lamps : light);
+        if (mine && !ghost.type().lamp && ghost.type() != com.mimod.furniture.Furniture.FLAG_TABLE) module(out, pose, ghost.type(), ghost.x(), ghost.z(), ghost.rot(), ghost.level(), ghost.level() > 0 ? lamps : light);
+    }
+
+    private static final ResourceLocation TABLE_TEXTURE = new ResourceLocation("mi_mod", "textures/entity/flag_table.png");
+
+    /** La mesa de banderas tiene su propia textura, asi que va aparte (como las lamparas). */
+    private void flagTables(SamuraiShip ship, MultiBufferSource buffers, PoseStack pose, int light, int below,
+                            boolean aboard, boolean inside) {
+        ShipControls.Ghost ghost = ShipControls.ghost;
+        boolean mine = ghost != null && ghost.ship() == ship;
+        for (com.mimod.ship.ShipModule m : ship.modules()) {
+            if (m.type != com.mimod.furniture.Furniture.FLAG_TABLE || (mine && ghost.moving() == m.id)
+                    || (com.mimod.ship.ShipLayout.below(m.level) ? !aboard : inside) || behind(ship, m)) continue;
+            module(buffers.getBuffer(RenderType.entityCutoutNoCull(TABLE_TEXTURE)), pose, m.type, m.x, m.z, m.rot,
+                    m.level, com.mimod.ship.ShipLayout.below(m.level) ? below : light);
+        }
+        if (mine && ghost.type() == com.mimod.furniture.Furniture.FLAG_TABLE) {
+            module(buffers.getBuffer(RenderType.entityCutoutNoCull(TABLE_TEXTURE)), pose, ghost.type(), ghost.x(),
+                    ghost.z(), ghost.rot(), ghost.level(), ghost.level() > 0 ? below : light);
+        }
+    }
+
+    /** Tu bandera y su asta, en la popa. pose en medidas del modelo. */
+    private void ownFlag(SamuraiShip ship, Rig rig, MultiBufferSource buffers, Matrix4f matrix, Matrix3f normal,
+                         float partialTick, int light) {
+        draw(buffers.getBuffer(RenderType.entityCutoutNoCull(rig.flagTexture)), matrix, normal, rig.flag,
+                new float[]{0, 0, 1024, 1024}, partialTick, light);
+        // el asta: roble, hierro o dorada (trozos de la textura de la mesa)
+        float[][] wood = {{0, 544, 256, 96}, {512, 448, 128, 128}, {896, 128, 128, 128}};
+        VertexConsumer out = buffers.getBuffer(RenderType.entityCutoutNoCull(TABLE_TEXTURE));
+        float[] area = wood[Math.max(0, Math.min(2, rig.flagSeen.getInt("pole")))];
+        post(out, matrix, normal, 0.075F, 1.9F, rig.flagTop + 0.08F, area, light);
+        post(out, matrix, normal, 0.11F, rig.flagTop + 0.08F, rig.flagTop + 0.28F, wood[2], light);
+    }
+
+    private static void post(VertexConsumer out, Matrix4f matrix, Matrix3f normal, float r, float y0, float y1,
+                             float[] area, int light) {
+        float cx = 1.2F, cz = -4.9F;
+        float[][] corner = {{-r, -r}, {r, -r}, {r, r}, {-r, r}};
+        float u0 = (area[0] + 2) / 1024.0F, u1 = (area[0] + area[2] - 2) / 1024.0F;
+        float v0 = (area[1] + 2) / 1024.0F, v1 = (area[1] + area[3] - 2) / 1024.0F;
+        for (int i = 0; i < 4; i++) {
+            float[] a = corner[i], b = corner[(i + 1) % 4];
+            float nx = (a[0] + b[0]) / (2 * r), nz = (a[1] + b[1]) / (2 * r);
+            vertex(out, matrix, normal, cx + a[0], y0, cz + a[1], u0, v1, nx, 0, nz, light);
+            vertex(out, matrix, normal, cx + b[0], y0, cz + b[1], u1, v1, nx, 0, nz, light);
+            vertex(out, matrix, normal, cx + b[0], y1, cz + b[1], u1, v0, nx, 0, nz, light);
+            vertex(out, matrix, normal, cx + a[0], y1, cz + a[1], u0, v0, nx, 0, nz, light);
+        }
+        vertex(out, matrix, normal, cx - r, y1, cz - r, u0, v0, 0, 1, 0, light);
+        vertex(out, matrix, normal, cx - r, y1, cz + r, u0, v1, 0, 1, 0, light);
+        vertex(out, matrix, normal, cx + r, y1, cz + r, u1, v1, 0, 1, 0, light);
+        vertex(out, matrix, normal, cx + r, y1, cz - r, u1, v0, 0, 1, 0, light);
+    }
+
+    /** Cambio de bandera: nueva textura y una tela de su tamano. */
+    private static void refreshFlag(SamuraiShip ship, Rig rig) {
+        CompoundTag data = ship.flag();
+        if (data == rig.flagSeen) return;
+        rig.flagSeen = data;
+        rig.flag = null;
+        if (data.isEmpty()) return;
+        rig.flagTexture = FlagImages.shipTexture(data.getByteArray("img"));
+        if (rig.flagTexture == null) return;
+        boolean big = data.getBoolean("big");
+        float aspect = Math.max(0.4F, data.getFloat("aspect"));
+        float height = (big ? 2.2F : 1.5F) * (aspect < 0.8F ? 1.25F : 1.0F);
+        float width = height * aspect;
+        if (width > 2.5F) {             // mas ancha chocaria con la vela
+            width = 2.5F;
+            height = width / aspect;
+        }
+        rig.flagTop = Math.max(5.55F, 3.7F + height);
+        rig.flag = new Cloth(true, 1.2F, rig.flagTop, -4.9F, width, height, 12, 10);
+        rig.flag.strength = com.mimod.flag.FlagData.strength(data.getInt("wave"), data.getInt("mat"));
     }
 
     /** Lo que queda detras de la camara no hace falta enviarlo a dibujar. */
@@ -337,6 +420,7 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
             rig.drop = rig.lastDrop = ship.anchored() ? 1 : 0;
         }
         rig.time = Math.max(rig.time, ship.tickCount - 40);
+        refreshFlag(ship, rig);
 
         // movimiento del barco respecto a su proa, y cuanto esta girando
         float radians = ship.getYRot() * Mth.DEG_TO_RAD;
@@ -371,6 +455,9 @@ public class ShipRenderer extends EntityRenderer<SamuraiShip> {
                 float side = turning * 0.0012F;
                 float ahead = n < 3 ? breeze + speed * 0.006F : -Math.max(0, speed) * 0.004F;
                 cloth.step(rig.time, side, ahead, n < 3 ? rig.furl : 0);
+            }
+            if (rig.flag != null) {
+                rig.flag.step(rig.time, side, -Math.max(0, speed) * 0.004F + 0.004F * (rig.flag.strength - 1), 0);
             }
         }
         return rig;

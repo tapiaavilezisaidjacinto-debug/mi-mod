@@ -15,6 +15,7 @@ final class Cloth {
     private int count;
     private final boolean flag;
     private final float phase;
+    float strength = 1;     // banderas propias: cuanto las mueve el viento
 
     /** Vela: cuelga desde (cx, top, z). Bandera: sale de su asta en (cx, top, z) hacia +z. */
     Cloth(boolean flag, float cx, float top, float z, float width, float height, int cols, int rows) {
@@ -78,7 +79,7 @@ final class Cloth {
             int i = k % cols, j = k / cols;
             float gust = (float) (Math.sin(time * 0.11 + i * 0.55 + j * 0.3 + phase)
                     + 0.6 * Math.sin(time * 0.047 + j * 0.7 + phase * 2));
-            float ax = windX + (flag ? gust * 0.006F : gust * 0.0015F);
+            float ax = windX + (flag ? gust * 0.006F * strength : gust * 0.0015F);
             float ay = flag ? -0.0035F : -0.004F;
             float az = (windZ + (flag ? 0.006F : gust * 0.0028F)) * (1.0F - 0.8F * furl);
             float[] p = pos[k], o = old[k];

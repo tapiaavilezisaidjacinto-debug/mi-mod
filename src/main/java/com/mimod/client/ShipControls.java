@@ -315,6 +315,7 @@ public final class ShipControls {
                     case WORKBENCH -> t.part() == 1 ? "craft" : "drawers";
                     case OVEN -> "cook";
                     case FISHER -> "fish";
+                    case FLAG_TABLE -> "flags";
                     default -> "lamp";
                 };
             }

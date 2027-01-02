@@ -56,6 +56,7 @@ public class FurnitureBlock extends BaseEntityBlock {
             case WORKBENCH -> turned ? Block.box(2, 0, -3, 14, 12, 19) : Block.box(-3, 0, 2, 19, 12, 14);
             case OVEN -> Block.box(-1, 0, -1, 17, 18, 17);
             case FISHER -> Block.box(3, 0, 3, 13, 13, 13);
+            case FLAG_TABLE -> turned ? Block.box(-2, 0, -8, 18, 15, 24) : Block.box(-8, 0, -2, 24, 15, 18);
             default -> Block.box(2, 0, 2, 14, 16, 14);
         };
     }
@@ -93,6 +94,7 @@ public class FurnitureBlock extends BaseEntityBlock {
             }
             case OVEN -> Cooking.cook(server);
             case FISHER -> entity.cast(server);
+            case FLAG_TABLE -> Menus.flags(server, who -> !entity.isRemoved() && who.distanceToSqr(pos.getCenter()) < 64);
         }
         return InteractionResult.CONSUME;
     }
